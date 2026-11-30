@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="明治生物236" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>大学受験 一問一答マスター（明治生物236問）</title>
+  <link rel="manifest" id="pwa-manifest" />
+  <link rel="apple-touch-icon" id="apple-icon" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .safe-pb { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+    .nav-pb { padding-bottom: env(safe-area-inset-bottom); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes popIn {
+      0% { transform: scale(0.95); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.18s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-teal-700 text-white shadow-md">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center font-bold text-lg">生</div>
+        <div>
+          <h1 class="font-bold text-base leading-tight">明治生物 一問一答</h1>
+          <p class="text-[11px] text-teal-100" id="header-subtitle">全236問収録・苦手分析対応</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openModal('pwa-modal')" class="text-xs bg-white/15 hover:bg-white/25 active:bg-white/30 px-2.5 py-1.5 rounded-lg font-medium transition">
+          スマホ追加
+        </button>
+        <button onclick="openModal('apikey-modal')" class="text-xs bg-teal-900/50 hover:bg-teal-900/70 px-2.5 py-1.5 rounded-lg font-medium transition" title="AI機能用のAPIキー設定">
+          AI設定
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-xl w-full mx-auto px-3.5 pt-3.5 safe-pb">
+
+    <!-- TAB 1: QUIZ -->
+    <section id="tab-quiz" class="space-y-3">
+      <!-- Filter Bar -->
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200/80 space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">分野で絞り込み</label>
+            <select id="filter-unit" onchange="resetSession()" class="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-teal-600">
+              <option value="ALL">すべての分野</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">出題モード</label>
+            <select id="filter-mode" onchange="resetSession()" class="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-teal-600">
+              <option value="ALL">全問（番号順）</option>
+              <option value="SHUFFLE">全問（ランダム）</option>
+              <option value="WEAK">苦手克服（正答率70%未満・誤答）</option>
+              <option value="UNANSWERED">未解答のみ</option>
+              <option value="PRIORITY_S">重要度 S のみ</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-500 pt-0.5">
+          <span id="quiz-progress-text" class="font-semibold text-slate-700">1 / 236 問目</span>
+          <div class="flex items-center gap-2">
+            <span id="quiz-session-score" class="text-teal-700 font-bold">今回: 0勝 0敗</span>
+            <button onclick="resetSession()" class="text-[11px] underline text-slate-400 hover:text-slate-600">最初から</button>
+          </div>
+        </div>
+        <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+          <div id="quiz-progress-bar" class="bg-teal-600 h-full transition-all duration-300" style="width: 1%"></div>
+        </div>
+      </div>
+
+      <!-- Question Card -->
+      <div id="quiz-card" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 min-h-[260px] flex flex-col justify-between">
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5 mb-3">
+            <span id="q-badge-id" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">No.1</span>
+            <span id="q-badge-priority" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">重要度 S</span>
+            <span id="q-badge-unit" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-teal-50 text-teal-700">細胞・細胞小器官・膜輸送</span>
+            <span id="q-badge-theme" class="text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-100">細胞の基本</span>
+            <span id="q-badge-stat" class="ml-auto text-[11px] font-semibold text-slate-400">未挑戦</span>
+          </div>
+
+          <p id="q-text" class="text-[17px] leading-relaxed font-bold text-slate-800 tracking-wide py-2">
+            問題文を読み込み中...
+          </p>
+        </div>
+
+        <!-- Answer Controls (Before Answer) -->
+        <div id="answer-controls-pre" class="pt-5">
+          <div id="tf-buttons" class="grid grid-cols-2 gap-3">
+            <button onclick="submitTF('○')" class="py-4 rounded-2xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] border-2 border-rose-200 text-rose-700 font-extrabold text-xl flex flex-col items-center justify-center transition shadow-sm">
+              <span>○</span>
+              <span class="text-xs font-bold mt-0.5">正しい</span>
+            </button>
+            <button onclick="submitTF('×')" class="py-4 rounded-2xl bg-sky-50 hover:bg-sky-100 active:scale-[0.98] border-2 border-sky-200 text-sky-700 font-extrabold text-xl flex flex-col items-center justify-center transition shadow-sm">
+              <span>×</span>
+              <span class="text-xs font-bold mt-0.5">誤り</span>
+            </button>
+          </div>
+          <div id="term-reveal-wrap" class="hidden">
+            <button onclick="revealTermAnswer()" class="w-full py-4 rounded-2xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white font-bold text-base shadow-sm transition">
+              答えを見る
+            </button>
+          </div>
+        </div>
+
+        <!-- Explanation & Result (After Answer) -->
+        <div id="answer-controls-post" class="hidden pt-4 mt-4 border-t border-slate-100 space-y-3 animate-pop">
+          <div id="result-banner" class="p-3 rounded-xl flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span id="result-icon" class="text-2xl font-black"></span>
+              <div>
+                <div id="result-title" class="font-extrabold text-sm"></div>
+                <div id="result-correct-ans" class="text-xs font-bold opacity-90"></div>
+              </div>
+            </div>
+            <span id="result-rate-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-white/70"></span>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 space-y-2">
+            <div class="text-xs font-bold text-slate-500">解説・訂正</div>
+            <p id="q-exp" class="text-sm leading-relaxed text-slate-800"></p>
+            <div id="q-point-wrap" class="pt-2 border-t border-slate-200/70 flex items-start gap-1.5">
+              <span class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-teal-600 text-white shrink-0">ポイント</span>
+              <span id="q-point" class="text-xs font-bold text-teal-900 leading-snug"></span>
+            </div>
+          </div>
+
+          <div id="term-self-judge" class="hidden grid grid-cols-2 gap-2.5">
+            <button onclick="recordTermJudge(true)" class="py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm">覚えた（正解）</button>
+            <button onclick="recordTermJudge(false)" class="py-3 rounded-xl bg-amber-500 text-white font-bold text-sm">要復習（不正解）</button>
+          </div>
+
+          <button id="next-q-btn" onclick="nextQuestion()" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow transition">
+            次の問題へ →
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="quiz-empty" class="hidden bg-white rounded-2xl p-8 text-center shadow-sm border border-slate-200 space-y-3">
+        <div class="text-3xl">🎉</div>
+        <h3 class="font-bold text-base text-slate-800">該当する問題がありません</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">選択した条件（苦手問題や未解答など）に当てはまる問題が0件です。上の「出題モード」を「全問」に戻してください。</p>
+        <button onclick="document.getElementById('filter-mode').value='ALL'; resetSession();" class="px-4 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold">
+          全問モードに戻す
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: ANALYTICS -->
+    <section id="tab-analytics" class="hidden space-y-3.5">
+      <!-- Overall Stats -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-sm text-slate-800">全体の学習状況</h2>
+          <button onclick="resetAllStats()" class="text-[11px] text-rose-600 hover:underline font-medium">成績をリセット</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[11px] text-slate-500 font-medium">解答済み問題</div>
+            <div class="text-lg font-extrabold text-slate-800 mt-0.5"><span id="stat-attempted">0</span><span class="text-xs font-normal text-slate-400"> / <span id="stat-total">236</span></span></div>
+          </div>
+          <div class="bg-teal-50 rounded-xl p-2.5 border border-teal-100">
+            <div class="text-[11px] text-teal-700 font-medium">総合正答率</div>
+            <div class="text-lg font-extrabold text-teal-800 mt-0.5" id="stat-accuracy">--%</div>
+          </div>
+          <div class="bg-amber-50 rounded-xl p-2.5 border border-amber-100">
+            <div class="text-[11px] text-amber-700 font-medium">要復習（苦手）</div>
+            <div class="text-lg font-extrabold text-amber-800 mt-0.5"><span id="stat-weak-count">0</span><span class="text-xs font-normal">問</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Unit Accuracy Breakdown -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-sm text-slate-800">分野別の正答率・苦手度</h2>
+          <span class="text-[11px] text-slate-400">タップでその分野を演習</span>
+        </div>
+        <div id="unit-stats-list" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Worst Questions -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-sm text-slate-800">よく間違える問題ワースト10</h2>
+          <button onclick="startWeakMode()" class="text-xs bg-amber-500 hover:bg-amber-600 text-white font-bold px-2.5 py-1 rounded-lg">
+            苦手だけ演習
+          </button>
+        </div>
+        <div id="worst-questions-list" class="space-y-2">
+          <p class="text-xs text-slate-400 py-4 text-center">まだ解答履歴がありません。クイズを解くと苦手な問題が自動で集計されます。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MANAGE & IMPORT -->
+    <section id="tab-manage" class="hidden space-y-3.5">
+
+      <!-- Spreadsheet / AI Fact-Check Importer -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border-2 border-teal-600/30 space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-teal-100 text-teal-800 mb-1">スプレッドシート＆AI精査取り込み</span>
+            <h2 class="font-bold text-sm text-slate-800">問題ファイル読込・自動範囲分け＆事実精査</h2>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Excel（<code class="bg-slate-100 px-1 rounded">.xlsx</code> / <code class="bg-slate-100 px-1 rounded">.xls</code>）や <code class="bg-slate-100 px-1 rounded">.csv</code> を選択すると中身を自動解析します。AI精査を実行すると、<strong>分野の自動分類</strong>に加えて<strong>1問ずつ事実関係を検証し、誤りや矛盾がある問題を自動除外</strong>して追加します。
+        </p>
+
+        <!-- File Drop / Select -->
+        <label class="block border-2 border-dashed border-teal-300 hover:border-teal-500 bg-teal-50/40 rounded-xl p-4 text-center cursor-pointer transition">
+          <input type="file" id="sheet-file-input" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="handleFileSelect(event)" />
+          <div class="text-teal-700 font-bold text-xs">📁 スプレッドシートを選択（.xlsx / .xls / .csv）</div>
+          <div class="text-[11px] text-slate-500 mt-1">または下に問題と答えを直接貼り付け</div>
+        </label>
+
+        <!-- Paste Area -->
+        <div>
+          <textarea id="paste-import-area" rows="3" placeholder="スプレッドシートのセルをコピーしてここに直接貼り付けることもできます（例：問題文 [Tab] ○ [Tab] 解説）" oninput="handlePasteInput()" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:border-teal-600"></textarea>
+        </div>
+
+        <!-- Parsed Preview Box -->
+        <div id="import-preview-box" class="hidden bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2.5 animate-pop">
+          <div class="flex items-center justify-between">
+            <span id="import-detected-count" class="text-xs font-extrabold text-teal-800">0問を検出しました</span>
+            <button onclick="clearImportPreview()" class="text-[11px] text-slate-400 hover:text-slate-600">クリア</button>
+          </div>
+          <div id="import-sample-list" class="text-[11px] text-slate-600 space-y-1 max-h-28 overflow-y-auto bg-white p-2 rounded-lg border border-slate-100"></div>
+
+          <div class="grid grid-cols-1 gap-2 pt-1">
+            <button id="btn-ai-verify-import" onclick="runAiVerifyAndImport()" class="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+              <span>🔍 AIで自動範囲分け＆事実精査して追加（誤りは自動除外）</span>
+            </button>
+            <button onclick="runDirectImport()" class="w-full py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs transition">
+              AI精査なしでそのまま追加する
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress & Verification Report -->
+        <div id="ai-verify-progress-box" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold text-amber-900">
+            <span id="ai-progress-status">精査中...</span>
+            <span id="ai-progress-pct">0%</span>
+          </div>
+          <div class="w-full bg-amber-200/70 h-2 rounded-full overflow-hidden">
+            <div id="ai-progress-bar" class="bg-amber-600 h-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p class="text-[11px] text-amber-800">1問ずつ事実関係と正答の整合性を検証しています。誤りがある問題は自動的に削除されます。</p>
+        </div>
+
+        <div id="ai-verify-report-box" class="hidden bg-slate-900 text-white rounded-xl p-3.5 space-y-2 text-xs">
+          <div class="font-bold text-teal-300" id="ai-report-summary">精査完了</div>
+          <div id="ai-report-details" class="text-[11px] text-slate-300 space-y-1 max-h-40 overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <!-- Question List & One-Tap Delete -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-sm text-slate-800">登録済みの問題一覧（<span id="manage-total-count">236</span>問）</h2>
+          <div class="flex items-center gap-2">
+            <button onclick="exportQuestionsCSV()" class="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1 rounded-lg">CSV保存</button>
+            <button onclick="restoreInitialQuestions()" class="text-[11px] text-slate-400 hover:text-slate-600 underline">初期236問に戻す</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <input type="text" id="manage-search" oninput="renderManageList()" placeholder="キーワード検索..." class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-teal-600" />
+          <select id="manage-unit-filter" onchange="renderManageList()" class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-teal-600">
+            <option value="ALL">すべての分野</option>
+          </select>
+        </div>
+
+        <div id="manage-question-list" class="space-y-2 max-h-[420px] overflow-y-auto pr-0.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Undo Toast -->
+  <div id="undo-toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-lg flex items-center gap-3 text-xs">
+    <span id="undo-toast-msg">問題を削除しました</span>
+    <button onclick="undoDelete()" class="text-teal-300 font-bold underline">元に戻す</button>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 nav-pb">
+    <div class="max-w-xl mx-auto grid grid-cols-3 h-16">
+      <button onclick="switchTab('quiz')" id="nav-quiz" class="flex flex-col items-center justify-center gap-0.5 text-teal-700 font-bold">
+        <span class="text-lg leading-none">✏️</span>
+        <span class="text-[11px]">一問一答</span>
+      </button>
+      <button onclick="switchTab('analytics')" id="nav-analytics" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium">
+        <span class="text-lg leading-none">📊</span>
+        <span class="text-[11px]">苦手分析</span>
+      </button>
+      <button onclick="switchTab('manage')" id="nav-manage" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium">
+        <span class="text-lg leading-none">🗂️</span>
+        <span class="text-[11px]">問題一覧・追加</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Modal: Add to Home Screen -->
+  <div id="pwa-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 animate-pop">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-800">📱 スマホのホーム画面に追加</h3>
+        <button onclick="closeModal('pwa-modal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-600 leading-relaxed">
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="font-bold text-slate-800 mb-1">🍎 iPhone（Safari）の場合</div>
+          <ol class="list-decimal list-inside space-y-1">
+            <li>必ず <strong>Safari</strong> でこのURLを開きます</li>
+            <li>画面下の <strong>共有ボタン（□に↑）</strong> をタップ</li>
+            <li>下にスクロールして <strong>「ホーム画面に追加」</strong> をタップ</li>
+          </ol>
+        </div>
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="font-bold text-slate-800 mb-1">🤖 Android（Chrome）の場合</div>
+          <ol class="list-decimal list-inside space-y-1">
+            <li><strong>Chrome</strong> でこのURLを開きます</li>
+            <li>右上の <strong>メニュー（⋮）</strong> をタップ</li>
+            <li><strong>「ホーム画面に追加」</strong> または <strong>「アプリをインストール」</strong> をタップ</li>
+          </ol>
+        </div>
+      </div>
+      <button onclick="closeModal('pwa-modal')" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold text-xs">閉じる</button>
+    </div>
+  </div>
+
+  <!-- Modal: Gemini API Key (Optional for external GitHub Pages AI verification) -->
+  <div id="apikey-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3.5 animate-pop">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-800">🤖 AI精査・自動分類の設定</h3>
+        <button onclick="closeModal('apikey-modal')" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        GitHub Pages等の外部URLで「AI自動範囲分け＆事実精査」を使う場合は、Google AI Studioで取得した無料のGemini APIキーを入力してください（端末内にのみ保存されます）。※演習・正答率分析・通常のCSV/Excel読込はキー不要で動きます。
+      </p>
+      <input type="password" id="gemini-api-key-input" placeholder="AIzaSy..." class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-teal-600" />
+      <div class="flex gap-2">
+        <button onclick="saveApiKey()" class="flex-1 py-2.5 rounded-xl bg-teal-700 text-white font-bold text-xs">保存する</button>
+        <button onclick="clearApiKey()" class="px-3 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs">削除</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. INITIAL DATA (236 Meiji Biology Questions)
+    // ==========================================
+    const INITIAL_QUESTIONS = [{"id":1,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"細胞の基本","q":"原核細胞には核膜で囲まれた核がなく、膜で囲まれた細胞小器官も基本的に存在しない。","a":"○","exp":"正しい。原核細胞には核膜で囲まれた核や、ミトコンドリア・ゴルジ体などの膜系細胞小器官がない。","point":"原核細胞と真核細胞の違い"},{"id":2,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞の基本","q":"細菌の細胞壁は、セルロースを主成分としてつくられている。","a":"×","exp":"セルロースが主成分なのは植物の細胞壁なので不正解。正しくは、細菌の細胞壁は主にペプチドグリカンからなる。","point":"細菌＝ペプチドグリカン／植物＝セルロース"},{"id":3,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞の基本","q":"古細菌の細胞壁には、真正細菌と同じペプチドグリカンが必ず含まれる。","a":"×","exp":"古細菌の細胞壁は真正細菌とは異なり、典型的なペプチドグリカンを含まないので不正解。正しくは、","point":"古細菌と真正細菌を区別"},{"id":4,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"ミトコンドリアの内膜は内側に折れ込んでクリステを形成し、その膜上に電子伝達系が存在する。","a":"○","exp":"正しい。クリステによって内膜の表面積が大きくなり、電子伝達系やATP合成酵素が存在する。","point":"クリステ＝内膜のひだ"},{"id":5,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"ミトコンドリアのマトリックスでは、クエン酸回路が行われる。","a":"○","exp":"正しい。真核生物ではクエン酸回路の主な場はミトコンドリアのマトリックスである。","point":"クエン酸回路＝マトリックス"},{"id":6,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"ミトコンドリアと葉緑体は、どちらも独自のDNAとリボソームを持つ。","a":"○","exp":"正しい。両者は独自のDNAとリボソームを持ち、細胞内で分裂して数を増やす。","point":"細胞内共生説と関連"},{"id":7,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"ミトコンドリアは核と同じように、細胞分裂のたびに必ず一個ずつ新しくつくられる。","a":"×","exp":"ミトコンドリアは核と一体になって毎回新生するわけではないので不正解。正しくは、既存のミトコンドリアが成長・分裂して数を増やす。","point":"ミトコンドリアは既存のものから分裂"},{"id":8,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"ミトコンドリアや葉緑体は独自のDNAを持つため、細胞から完全に分離しても長期間単独で生存できる。","a":"×","exp":"独自のDNAを持っていても細胞から独立して長期間生存できるわけではないので不正解。正しくは、多くのタンパク質を核DNAに依存している。","point":"独自DNA＝完全な自立ではない"},{"id":9,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"粗面小胞体にはリボソームが付着しており、分泌タンパク質や膜タンパク質などの合成に関係する。","a":"○","exp":"正しい。粗面小胞体上のリボソームは、分泌・膜系へ送られるタンパク質の合成に関わる。","point":"粗面小胞体＝リボソーム・タンパク質"},{"id":10,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"滑面小胞体はリボソームが付着した小胞体で、主に分泌タンパク質を合成する。","a":"×","exp":"リボソームが付着していないので不正解。正しくは、滑面小胞体は脂質合成、解毒、カルシウム貯蔵などに関わる。","point":"滑面＝リボソームなし"},{"id":11,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"ゴルジ体は、小胞体から運ばれたタンパク質などを修飾・選別し、輸送小胞に詰める働きを持つ。","a":"○","exp":"正しい。ゴルジ体はタンパク質などの加工・仕分け・輸送に関わる。","point":"粗面小胞体→ゴルジ体→輸送・分泌"},{"id":12,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"リソソームは、加水分解酵素によって細胞内の物質を分解する。","a":"○","exp":"正しい。リソソーム内部は酸性に保たれ、加水分解酵素が働く。","point":"リソソーム＝細胞内消化"},{"id":13,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"リボソームはリン脂質二重層で囲まれた膜性細胞小器官である。","a":"×","exp":"リボソームは膜で囲まれていないので不正解。正しくは、rRNAとタンパク質からなる構造体で、タンパク質合成の場である。","point":"リボソームは非膜性"},{"id":14,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"細胞膜","q":"生体膜の基本構造はリン脂質二重層であり、膜タンパク質などが組み込まれている。","a":"○","exp":"正しい。生体膜は流動モザイクモデルで説明される。","point":"リン脂質二重層＋膜タンパク質"},{"id":15,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"細胞膜","q":"生体膜はイオンも水溶性物質もすべて自由に通過させるため、選択的透過性を持たない。","a":"×","exp":"生体膜は物質を無差別に通すわけではないので不正解。正しくは、膜の性質や輸送タンパク質によって通過が選択される。","point":"生体膜＝選択的透過性"},{"id":16,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"膜輸送","q":"単純拡散では、物質は濃度勾配に従って移動し、直接ATPを消費しない。","a":"○","exp":"正しい。濃度の高い側から低い側へ移動する受動輸送である。","point":"拡散＝濃度勾配に従う"},{"id":17,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"膜輸送","q":"浸透では、水は溶質濃度の低い側から高い側へ半透膜を通って移動する。","a":"○","exp":"正しい。水は水ポテンシャルの高い側から低い側へ移動するため、一般に溶質濃度の低い側から高い側へ移動する。","point":"浸透＝水の移動"},{"id":18,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"膜輸送","q":"促進拡散は輸送タンパク質を利用するが、濃度勾配に逆らうためATPを直接消費する。","a":"×","exp":"促進拡散は濃度勾配に従う受動輸送なので不正解。正しくは、チャネルや担体を利用するが、ATPを直接消費しない。","point":"促進拡散＝受動輸送"},{"id":19,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"膜輸送","q":"能動輸送では、物質を濃度勾配に逆らって輸送するためにエネルギーが必要となる。","a":"○","exp":"正しい。ATPの加水分解などを利用して、濃度勾配に逆らう輸送を行う。","point":"能動輸送＝エネルギーが必要"},{"id":20,"priority":"S","unit":"細胞・細胞小器官・膜輸送","theme":"膜輸送","q":"Na⁺/K⁺ポンプは、ATP 1分子のエネルギーを使ってNa⁺を3個細胞内へ、K⁺を2個細胞外へ運ぶ。","a":"×","exp":"イオンの向きが逆なので不正解。正しくは、Na⁺を3個細胞外へ、K⁺を2個細胞内へ運ぶ。","point":"3 Na⁺ out／2 K⁺ in"},{"id":21,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞骨格","q":"微小管はチューブリンからなり、紡錘糸や繊毛・鞭毛の構成に関わる。","a":"○","exp":"正しい。微小管は細胞骨格の一つで、染色体移動や細胞運動などに関係する。","point":"微小管＝チューブリン"},{"id":22,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"植物細胞","q":"原形質連絡は、隣り合う植物細胞の細胞質をつなぎ、物質や情報のやり取りに関わる。","a":"○","exp":"正しい。原形質連絡によって細胞間の連絡が可能になる。","point":"原形質連絡＝細胞間連絡"},{"id":23,"priority":"S","unit":"遺伝情報・遺伝","theme":"DNA・RNA","q":"一般的な遺伝情報の流れは、DNAからRNAがつくられ、RNAの情報をもとにタンパク質が合成されることである。","a":"○","exp":"正しい。転写でDNAからRNAがつくられ、翻訳でmRNAの情報からタンパク質が合成される。","point":"DNA→RNA→タンパク質"},{"id":24,"priority":"S","unit":"遺伝情報・遺伝","theme":"DNA・RNA","q":"セントラルドグマでは、DNAからタンパク質が直接合成され、その後RNAがつくられる。","a":"×","exp":"DNAからタンパク質が直接合成されるわけではないので不正解。正しくは、基本的な流れはDNA→RNA→タンパク質である。","point":"転写と翻訳を区別"},{"id":25,"priority":"A","unit":"遺伝情報・遺伝","theme":"DNA・RNA","q":"DNAではアデニンとチミン、グアニンとシトシンが相補的に結合する。","a":"○","exp":"正しい。DNAの塩基対はA-T、G-Cである。","point":"相補的塩基対"},{"id":26,"priority":"A","unit":"遺伝情報・遺伝","theme":"DNA・RNA","q":"RNAではチミンの代わりにウラシルが使われる。","a":"○","exp":"正しい。RNAの塩基はA・U・G・Cである。","point":"RNA＝U"},{"id":27,"priority":"A","unit":"遺伝情報・遺伝","theme":"DNA・RNA","q":"ヌクレオチドは、リン酸・糖・塩基から構成される。","a":"○","exp":"正しい。糖はDNAではデオキシリボース、RNAではリボースである。","point":"ヌクレオチドの3要素"},{"id":28,"priority":"S","unit":"遺伝情報・遺伝","theme":"DNA複製","q":"DNA複製では、もとの二本鎖の各鎖が新しい相補鎖の鋳型となる。","a":"○","exp":"正しい。複製後のDNAは、親由来の鎖1本と新生鎖1本からなる半保存的複製である。","point":"半保存的複製"},{"id":29,"priority":"A","unit":"遺伝情報・遺伝","theme":"DNA複製","q":"DNAポリメラーゼは、鋳型鎖を読み取りながら新しいDNA鎖を3'末端から5'末端へ伸長する。","a":"×","exp":"新生鎖の伸長方向が逆なので不正解。正しくは、DNAポリメラーゼは新生鎖を5'→3'方向に合成する。","point":"DNA合成＝5'→3'"},{"id":30,"priority":"A","unit":"遺伝情報・遺伝","theme":"DNA複製","q":"先行鎖は連続的に合成され、後続鎖は岡崎フラグメントとして不連続に合成される。","a":"○","exp":"正しい。DNAポリメラーゼの合成方向の制約により、複製フォークで両鎖の合成様式が異なる。","point":"先行鎖・後続鎖"},{"id":31,"priority":"S","unit":"遺伝情報・遺伝","theme":"転写・翻訳","q":"真核生物では、転写は主に核内で行われる。","a":"○","exp":"正しい。核内でRNAが合成され、加工されたmRNAが細胞質へ移動する。","point":"転写＝核"},{"id":32,"priority":"S","unit":"遺伝情報・遺伝","theme":"転写・翻訳","q":"真核生物では、翻訳は核内の染色体上で行われる。","a":"×","exp":"翻訳の場が誤りなので不正解。正しくは、翻訳は細胞質のリボソーム上で行われる。","point":"翻訳＝リボソーム"},{"id":33,"priority":"A","unit":"遺伝情報・遺伝","theme":"転写・翻訳","q":"mRNA上の3つの塩基の組合せをコドンといい、アミノ酸などを指定する。","a":"○","exp":"正しい。コドンは塩基3個で構成され、遺伝暗号を表す。","point":"コドン＝mRNAの3塩基"},{"id":34,"priority":"A","unit":"遺伝情報・遺伝","theme":"転写・翻訳","q":"tRNAのアンチコドンは、mRNAのコドンと相補的に結合する。","a":"○","exp":"正しい。tRNAは対応するアミノ酸をリボソームへ運ぶ。","point":"アンチコドンとコドン"},{"id":35,"priority":"S","unit":"遺伝情報・遺伝","theme":"遺伝子発現","q":"真核生物の多くの遺伝子では、転写後にイントロンが除かれ、エキソンがつながれる。","a":"○","exp":"正しい。スプライシングによって成熟mRNAが形成される。","point":"イントロン除去・エキソン連結"},{"id":36,"priority":"S","unit":"遺伝情報・遺伝","theme":"遺伝子発現","q":"選択的スプライシングでは、同じ遺伝子から異なる組合せのエキソンを含むmRNAがつくられることがある。","a":"○","exp":"正しい。これにより一つの遺伝子から複数種類のタンパク質が生じうる。","point":"選択的スプライシング"},{"id":37,"priority":"A","unit":"遺伝情報・遺伝","theme":"遺伝子発現","q":"プロモーターは、転写の開始に関係するRNAポリメラーゼなどが結合するDNA領域である。","a":"○","exp":"正しい。プロモーターは転写開始位置の近くに存在する調節領域である。","point":"プロモーター＝転写開始に関与"},{"id":38,"priority":"A","unit":"遺伝情報・遺伝","theme":"遺伝子発現","q":"突然変異が起こると、必ずタンパク質のアミノ酸配列が変化し、生物に不利な影響が生じる。","a":"×","exp":"突然変異の影響は必ずしも有害ではないので不正解。正しくは、塩基置換の位置によってはアミノ酸が変わらない場合や、影響が小さい・有利な場合もある。","point":"突然変異の影響は多様"},{"id":39,"priority":"A","unit":"遺伝情報・遺伝","theme":"遺伝子発現","q":"真核生物のDNAは、ヒストンなどのタンパク質と結合してクロマチンを形成する。","a":"○","exp":"正しい。DNAはヒストンに巻きつくなどして核内に収納される。","point":"DNA＋ヒストン＝クロマチン"},{"id":40,"priority":"S","unit":"遺伝情報・遺伝","theme":"メンデル遺伝","q":"減数分裂では、相同染色体が分離することで染色体数が半減する。","a":"○","exp":"正しい。減数第一分裂で相同染色体が分離し、染色体数が半分になる。","point":"減数第一分裂＝相同染色体の分離"},{"id":41,"priority":"A","unit":"遺伝情報・遺伝","theme":"メンデル遺伝","q":"減数第一分裂の前期には、相同染色体間で交差が起こり、組換えが生じることがある。","a":"○","exp":"正しい。交差によって相同染色体間で染色体の一部が交換される。","point":"交差＝組換え"},{"id":42,"priority":"A","unit":"遺伝情報・遺伝","theme":"メンデル遺伝","q":"連鎖している遺伝子は、染色体上で離れているほど組換え価が小さくなる。","a":"×","exp":"距離と組換え価の関係が逆なので不正解。正しくは、一般に遺伝子間の距離が大きいほど組換え価は大きくなる（上限は50%）。","point":"遺伝子間距離と組換え価"},{"id":43,"priority":"A","unit":"遺伝情報・遺伝","theme":"メンデル遺伝","q":"相同染色体は、同じ遺伝子座に同じ種類の遺伝子を必ず持つ。","a":"×","exp":"対立遺伝子が異なる場合があるので不正解。正しくは、相同染色体は同じ遺伝子座に対応する遺伝子を持つが、その対立遺伝子は異なりうる。","point":"同じ遺伝子座・異なる対立遺伝子"},{"id":44,"priority":"A","unit":"遺伝情報・遺伝","theme":"遺伝子技術","q":"PCR法では、DNAの特定領域を温度変化とDNAポリメラーゼなどを利用して増幅する。","a":"○","exp":"正しい。変性・アニーリング・伸長を繰り返して目的領域を増幅する。","point":"PCRの3段階"},{"id":45,"priority":"A","unit":"遺伝情報・遺伝","theme":"遺伝子技術","q":"電気泳動では、DNA断片は一般に短いものほどゲル中を速く移動する。","a":"○","exp":"正しい。DNAは負に帯電し、電場で陽極側へ移動し、短い断片ほどゲル中を進みやすい。","point":"DNA電気泳動"},{"id":46,"priority":"A","unit":"遺伝情報・遺伝","theme":"集団遺伝","q":"ハーディ・ワインベルグの法則が成り立つ集団では、対立遺伝子頻度と遺伝子型頻度は世代を経ても一定に保たれる。","a":"○","exp":"正しい。大規模集団・任意交配・突然変異や移住、自然選択がないなどの条件が必要である。","point":"平衡条件をセットで覚える"},{"id":47,"priority":"S","unit":"代謝・光合成・呼吸","theme":"光合成","q":"光合成の光化学系や電子伝達系は、葉緑体のチラコイド膜に存在する。","a":"○","exp":"正しい。光反応はチラコイド膜で行われ、ATPやNADPHがつくられる。","point":"光反応＝チラコイド膜"},{"id":48,"priority":"S","unit":"代謝・光合成・呼吸","theme":"光合成","q":"カルビン回路は葉緑体のチラコイド膜上で進行する。","a":"×","exp":"場所が誤りなので不正解。正しくは、カルビン回路は葉緑体のストロマで進行する。","point":"カルビン回路＝ストロマ"},{"id":49,"priority":"A","unit":"代謝・光合成・呼吸","theme":"光合成","q":"光合成で放出される酸素は、二酸化炭素ではなく水の分解に由来する。","a":"○","exp":"正しい。光反応で水が分解され、酸素が発生する。","point":"発生するO₂の由来＝水"},{"id":50,"priority":"A","unit":"代謝・光合成・呼吸","theme":"光合成","q":"クロロフィルは緑色の光を最も強く吸収するため、葉は緑色に見える。","a":"×","exp":"緑色光は比較的反射・透過されるので不正解。正しくは、クロロフィルは主に赤色光と青紫色光を吸収する。","point":"葉が緑に見える理由"},{"id":51,"priority":"A","unit":"代謝・光合成・呼吸","theme":"光合成","q":"C3植物では、カルビン回路で最初に安定して検出される主要な固定産物は炭素数3の化合物である。","a":"○","exp":"正しい。C3植物では最初の安定産物として3-ホスホグリセリン酸が生じる。","point":"C3＝3炭素の最初の安定産物"},{"id":52,"priority":"S","unit":"代謝・光合成・呼吸","theme":"光合成","q":"C4植物では、最初に二酸化炭素を固定する酵素としてPEPカルボキシラーゼが働く。","a":"○","exp":"正しい。葉肉細胞でPEPカルボキシラーゼがCO₂を固定し、炭素数4の化合物をつくる。","point":"C4＝PEPカルボキシラーゼ"},{"id":53,"priority":"A","unit":"代謝・光合成・呼吸","theme":"光合成","q":"C4植物では、カルビン回路は葉肉細胞だけで行われ、維管束鞘細胞では行われない。","a":"×","exp":"カルビン回路の場所が誤りなので不正解。正しくは、典型的なC4植物ではカルビン回路は維管束鞘細胞で行われる。","point":"C4の空間的分業"},{"id":54,"priority":"A","unit":"代謝・光合成・呼吸","theme":"光合成","q":"CAM植物は、一般に夜に気孔を開いて二酸化炭素を取り込み、有機酸として蓄える。","a":"○","exp":"正しい。昼は気孔を閉じて水分損失を抑え、夜にCO₂を取り込む。","point":"CAM＝夜間にCO₂固定"},{"id":55,"priority":"A","unit":"代謝・光合成・呼吸","theme":"光合成","q":"光呼吸は、酸素濃度が低く二酸化炭素濃度が高い条件ほど促進される。","a":"×","exp":"促進条件が逆なので不正解。正しくは、高温や低CO₂・高O₂条件ではRubiscoの酸素添加反応が起こりやすく、光呼吸が増える。","point":"光呼吸＝低CO₂・高O₂で増えやすい"},{"id":56,"priority":"S","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"解糖系は、真核細胞では細胞質基質で行われる。","a":"○","exp":"正しい。解糖系ではグルコースがピルビン酸へ分解される。","point":"解糖系＝細胞質基質"},{"id":57,"priority":"S","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"真核細胞のクエン酸回路は、ミトコンドリアの内膜上で進行する。","a":"×","exp":"場所が誤りなので不正解。正しくは、クエン酸回路はミトコンドリアのマトリックスで進行する。","point":"クエン酸回路＝マトリックス"},{"id":58,"priority":"S","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"真核細胞の電子伝達系は、ミトコンドリアの内膜に存在する。","a":"○","exp":"正しい。電子伝達に伴うH⁺の濃度勾配がATP合成に利用される。","point":"電子伝達系＝内膜"},{"id":59,"priority":"A","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"好気呼吸では、酸素は電子伝達系で最終的な電子受容体として働く。","a":"○","exp":"正しい。酸素は電子とH⁺を受け取って水になる。","point":"O₂＝最終電子受容体"},{"id":60,"priority":"A","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"ATP合成酵素は、電子伝達系がつくるH⁺濃度勾配を利用してATPを合成する。","a":"○","exp":"正しい。H⁺が濃度勾配に従って戻るエネルギーを利用する。","point":"化学浸透説"},{"id":61,"priority":"A","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"発酵では、好気呼吸と同じように電子伝達系を使って大量のATPを合成する。","a":"×","exp":"発酵は電子伝達系を用いないので不正解。正しくは、主に基質レベルのリン酸化によって少量のATPを得る。","point":"発酵と好気呼吸の違い"},{"id":62,"priority":"A","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"乳酸発酵では、ピルビン酸が還元されて乳酸になる際にNAD⁺が再生される。","a":"○","exp":"正しい。NAD⁺を再生することで解糖系を継続できる。","point":"発酵＝NAD⁺再生"},{"id":63,"priority":"A","unit":"代謝・光合成・呼吸","theme":"代謝","q":"酵素は反応の活性化エネルギーを低下させるが、反応全体の自由エネルギー変化そのものは変えない。","a":"○","exp":"正しい。酵素は反応速度を高める触媒であり、反応の平衡そのものを変えない。","point":"酵素＝活性化エネルギーを下げる"},{"id":64,"priority":"A","unit":"代謝・光合成・呼吸","theme":"代謝","q":"酵素は反応後に必ず分解されるため、同じ酵素分子が繰り返し働くことはない。","a":"×","exp":"酵素は反応で通常消費されないので不正解。正しくは、反応後も基本的に再利用される。","point":"酵素は触媒"},{"id":65,"priority":"S","unit":"神経・内分泌・恒常性","theme":"静止電位","q":"神経細胞の静止膜電位の形成には、細胞膜のK⁺に対する透過性が比較的大きいことが関係する。","a":"○","exp":"正しい。静止時はK⁺漏洩チャネルなどを通るK⁺の移動が膜電位に大きく寄与する。","point":"静止膜電位とK⁺"},{"id":66,"priority":"S","unit":"神経・内分泌・恒常性","theme":"活動電位","q":"活動電位の脱分極では、電位依存性Na⁺チャネルが開き、Na⁺が細胞内へ流入する。","a":"○","exp":"正しい。Na⁺流入によって膜電位が急速に上昇する。","point":"脱分極＝Na⁺流入"},{"id":67,"priority":"S","unit":"神経・内分泌・恒常性","theme":"活動電位","q":"活動電位の再分極では、主にNa⁺が細胞外へ流出することで膜電位が戻る。","a":"×","exp":"再分極の主なイオン移動が誤りなので不正解。正しくは、電位依存性K⁺チャネルが開き、K⁺が細胞外へ流出する。","point":"再分極＝K⁺流出"},{"id":68,"priority":"A","unit":"神経・内分泌・恒常性","theme":"活動電位","q":"活動電位は、刺激が閾値に達すると一定の大きさで発生する全か無かの法則に従う。","a":"○","exp":"正しい。閾値を超えると活動電位が発生し、刺激の強さは主に発火頻度などで表される。","point":"全か無かの法則"},{"id":69,"priority":"S","unit":"神経・内分泌・恒常性","theme":"イオンポンプ","q":"Na⁺/K⁺ポンプは、Na⁺を細胞外へ3個、K⁺を細胞内へ2個輸送する。","a":"○","exp":"正しい。ATPを利用し、濃度勾配の維持に関わる。","point":"3 Na⁺ out／2 K⁺ in"},{"id":70,"priority":"A","unit":"神経・内分泌・恒常性","theme":"イオンポンプ","q":"Na⁺/K⁺ポンプは、活動電位の脱分極が起こる瞬間にNa⁺を細胞内へ大量に流入させる。","a":"×","exp":"ポンプの役割とタイミングが誤りなので不正解。正しくは、脱分極は主に電位依存性Na⁺チャネルを通るNa⁺流入で起こり、ポンプはイオン勾配の維持・回復に働く。","point":"チャネルとポンプの区別"},{"id":71,"priority":"A","unit":"神経・内分泌・恒常性","theme":"神経細胞","q":"髄鞘は軸索を電気的に絶縁し、跳躍伝導によって興奮の伝導速度を高める。","a":"○","exp":"正しい。有髄神経ではランビエ絞輪間を跳ぶように興奮が伝わる。","point":"髄鞘・跳躍伝導"},{"id":72,"priority":"S","unit":"神経・内分泌・恒常性","theme":"グリア細胞","q":"シュワン細胞は末梢神経系で髄鞘形成に関わり、オリゴデンドロサイトは中枢神経系で髄鞘形成に関わる。","a":"○","exp":"正しい。髄鞘形成を担うグリア細胞は末梢と中枢で異なる。","point":"シュワン＝末梢／オリゴ＝中枢"},{"id":73,"priority":"S","unit":"神経・内分泌・恒常性","theme":"グリア細胞","q":"グリア細胞は神経細胞と同じように、すべてが活動電位を発生させて情報を伝える。","a":"×","exp":"グリア細胞の一般的な役割が誤りなので不正解。正しくは、グリア細胞は神経細胞の支持・栄養・保護・髄鞘形成などを担い、通常の神経細胞のように活動電位で情報伝達するわけではない。","point":"グリア＝支持・保護など"},{"id":74,"priority":"S","unit":"神経・内分泌・恒常性","theme":"シナプス","q":"化学シナプスでは、シナプス前終末へのCa²⁺流入が神経伝達物質の放出を促す。","a":"○","exp":"正しい。活動電位で電位依存性Ca²⁺チャネルが開き、小胞の開口放出が促される。","point":"Ca²⁺流入→小胞放出"},{"id":75,"priority":"A","unit":"神経・内分泌・恒常性","theme":"シナプス","q":"化学シナプスでは、神経伝達物質はシナプス後細胞から前細胞へ向かって放出される。","a":"×","exp":"情報の向きが逆なので不正解。正しくは、通常はシナプス前細胞から放出され、シナプス後細胞の受容体に結合する。","point":"前細胞→後細胞"},{"id":76,"priority":"A","unit":"神経・内分泌・恒常性","theme":"シナプス","q":"アセチルコリンは、シナプス間隙でアセチルコリンエステラーゼによって分解される。","a":"○","exp":"正しい。分解によって神経伝達の終了に関わる。","point":"アセチルコリンエステラーゼ"},{"id":77,"priority":"A","unit":"神経・内分泌・恒常性","theme":"神経経路","q":"感覚神経は受容器から中枢神経へ情報を伝え、運動神経は中枢神経から効果器へ情報を伝える。","a":"○","exp":"正しい。感覚神経は求心性、運動神経は遠心性の経路である。","point":"感覚＝中枢へ／運動＝効果器へ"},{"id":78,"priority":"A","unit":"神経・内分泌・恒常性","theme":"自律神経","q":"交感神経が優位になると、一般に瞳孔は縮小し、消化管の運動は活発になる。","a":"×","exp":"交感神経の作用が逆なので不正解。正しくは、一般に交感神経は瞳孔を散大させ、消化管の運動を抑制する。","point":"交感＝活動・緊張"},{"id":79,"priority":"A","unit":"神経・内分泌・恒常性","theme":"自律神経","q":"副交感神経が優位になると、一般に消化管の運動や消化液の分泌が促進される。","a":"○","exp":"正しい。副交感神経は休息・消化に関係する。","point":"副交感＝休息・消化"},{"id":80,"priority":"S","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"視床下部は自律神経系と内分泌系の調節に関わり、下垂体の働きも調節する。","a":"○","exp":"正しい。視床下部は神経系と内分泌系を結ぶ重要な中枢である。","point":"視床下部＝統合・調節"},{"id":81,"priority":"A","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"バソプレシン（ADH）は下垂体後葉で合成され、そこで初めて血液中へ分泌される。","a":"×","exp":"合成場所が誤りなので不正解。正しくは、ADHは視床下部で合成され、下垂体後葉に運ばれて貯蔵・放出される。","point":"合成＝視床下部／放出＝後葉"},{"id":82,"priority":"S","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"バソプレシン（ADH）は腎臓の集合管で水の再吸収を促進し、尿量を減少させる。","a":"○","exp":"正しい。水チャネルの働きを高め、体内の水分保持に関わる。","point":"ADH＝水の再吸収促進"},{"id":83,"priority":"S","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"インスリンは血糖濃度を上昇させ、グルカゴンは血糖濃度を低下させる。","a":"×","exp":"両ホルモンの作用が逆なので不正解。正しくは、インスリンは血糖濃度を低下させ、グルカゴンは上昇させる。","point":"インスリン↓／グルカゴン↑"},{"id":84,"priority":"A","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"インスリンは膵臓のランゲルハンス島B細胞（β細胞）から分泌される。","a":"○","exp":"正しい。β細胞がインスリン、α細胞がグルカゴンを分泌する。","point":"β＝インスリン／α＝グルカゴン"},{"id":85,"priority":"A","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"甲状腺ホルモンはヨウ素を含むアミン系ホルモンで、代謝を高める作用を持つ。","a":"○","exp":"正しい。チロシン由来でヨウ素を含み、基礎代謝などに関係する。","point":"甲状腺ホルモン＝ヨウ素を含むアミン"},{"id":86,"priority":"A","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"ステロイドホルモンは水溶性なので、細胞膜表面の受容体にしか結合できない。","a":"×","exp":"性質と受容体の場所が誤りなので不正解。正しくは、ステロイドホルモンは脂溶性で、細胞内受容体に結合するものが多い。","point":"ステロイド＝脂溶性・細胞内受容体"},{"id":87,"priority":"A","unit":"神経・内分泌・恒常性","theme":"腎臓","q":"腎臓では、糸球体で血液からろ過された原尿の一部が尿細管で再吸収される。","a":"○","exp":"正しい。水やグルコース、イオンなど必要な物質が再吸収される。","point":"ろ過→再吸収→分泌"},{"id":88,"priority":"A","unit":"神経・内分泌・恒常性","theme":"腎臓","q":"アルドステロンは腎臓でNa⁺の再吸収を促進し、K⁺の分泌にも関わる。","a":"○","exp":"正しい。主に遠位尿細管・集合管で作用し、体液量や電解質調節に関係する。","point":"アルドステロン＝Na⁺保持・K⁺排出"},{"id":89,"priority":"S","unit":"免疫","theme":"自然免疫","q":"皮膚や粘膜は、病原体の侵入を防ぐ物理的な防御機構として働く。","a":"○","exp":"正しい。皮膚・粘膜や分泌物は自然免疫の第一線の防御に関わる。","point":"自然免疫の第一線"},{"id":90,"priority":"A","unit":"免疫","theme":"自然免疫","q":"好中球は、病原体などを取り込んで分解する食作用を行う。","a":"○","exp":"正しい。好中球は血液中に多い食細胞で、感染部位へ移動する。","point":"好中球＝食作用"},{"id":91,"priority":"S","unit":"免疫","theme":"自然免疫","q":"マクロファージは食作用を行い、抗原提示にも関わる。","a":"○","exp":"正しい。取り込んだ抗原の断片をMHC分子とともにT細胞へ提示する。","point":"マクロファージ＝食作用＋抗原提示"},{"id":92,"priority":"A","unit":"免疫","theme":"自然免疫","q":"樹状細胞は抗原を取り込み、T細胞に抗原提示する働きを持つ。","a":"○","exp":"正しい。樹状細胞は獲得免疫の開始に重要な抗原提示細胞である。","point":"樹状細胞＝抗原提示"},{"id":93,"priority":"A","unit":"免疫","theme":"自然免疫","q":"NK細胞は抗体を分泌して病原体を中和する獲得免疫の細胞である。","a":"×","exp":"NK細胞の役割が誤りなので不正解。正しくは、NK細胞は自然免疫に属し、感染細胞や腫瘍細胞を攻撃する。","point":"NK細胞＝自然免疫・細胞傷害"},{"id":94,"priority":"S","unit":"免疫","theme":"獲得免疫","q":"B細胞は活性化すると形質細胞へ分化し、抗体を産生する。","a":"○","exp":"正しい。B細胞の一部は記憶B細胞にも分化する。","point":"B細胞→形質細胞→抗体"},{"id":95,"priority":"S","unit":"免疫","theme":"獲得免疫","q":"形質細胞は抗原を直接食作用で取り込み、病原体を分解することを主な役割とする。","a":"×","exp":"形質細胞の主な役割が誤りなので不正解。正しくは、形質細胞は抗体を大量に分泌する。","point":"形質細胞＝抗体産生"},{"id":96,"priority":"A","unit":"免疫","theme":"獲得免疫","q":"ヘルパーT細胞は、サイトカインなどを介してB細胞や他の免疫細胞の働きを調節する。","a":"○","exp":"正しい。ヘルパーT細胞は免疫応答の調整役である。","point":"ヘルパーT＝免疫応答の調整"},{"id":97,"priority":"A","unit":"免疫","theme":"獲得免疫","q":"キラーT細胞は、抗体を分泌して細胞外の細菌を中和する。","a":"×","exp":"キラーT細胞の役割が誤りなので不正解。正しくは、キラーT細胞はウイルス感染細胞などを直接攻撃する。","point":"キラーT＝感染細胞を攻撃"},{"id":98,"priority":"S","unit":"免疫","theme":"抗体","q":"抗体は特定の抗原に結合する特異性を持つ。","a":"○","exp":"正しい。抗体の可変部が抗原の特定部分を認識する。","point":"抗体の特異性"},{"id":99,"priority":"A","unit":"免疫","theme":"抗体","q":"抗体は、どの抗原に対しても同じ強さで結合するため、抗原特異性を持たない。","a":"×","exp":"抗体には抗原特異性があるので不正解。正しくは、抗体ごとに認識する抗原の構造が異なる。","point":"抗原抗体反応は特異的"},{"id":100,"priority":"S","unit":"免疫","theme":"免疫記憶","q":"二次応答では、一般に一次応答より速く強い抗体産生が起こる。","a":"○","exp":"正しい。記憶B細胞などが働くため、二次応答は迅速かつ強くなる。","point":"記憶細胞と二次応答"},{"id":101,"priority":"A","unit":"免疫","theme":"免疫記憶","q":"ワクチン接種は、抗体そのものを大量に注入する受動免疫である。","a":"×","exp":"ワクチンは通常、抗原を提示して自分の免疫系に応答と記憶をつくらせるので不正解。正しくは、抗体を直接受け取るのが受動免疫である。","point":"ワクチン＝能動免疫"},{"id":102,"priority":"A","unit":"免疫","theme":"免疫","q":"血清療法では、すでにつくられた抗体を含む血清を投与するため、受動免疫に分類される。","a":"○","exp":"正しい。効果は比較的速いが、免疫記憶は基本的に形成されない。","point":"血清療法＝受動免疫"},{"id":103,"priority":"A","unit":"免疫","theme":"アレルギー","q":"Ⅰ型アレルギーでは、IgE抗体が肥満細胞などに結合し、再び抗原が侵入するとヒスタミンなどが放出される。","a":"○","exp":"正しい。花粉症や一部の食物アレルギーなどに関係する。","point":"Ⅰ型＝IgE・肥満細胞・ヒスタミン"},{"id":104,"priority":"A","unit":"免疫","theme":"免疫","q":"抗生物質は細菌だけでなく、インフルエンザウイルスにも直接有効である。","a":"×","exp":"抗生物質はウイルスに直接作用しないので不正解。正しくは、抗生物質は細菌に対して用いられる。","point":"抗菌薬と抗ウイルス薬の区別"},{"id":105,"priority":"A","unit":"免疫","theme":"免疫","q":"T細胞は胸腺で成熟し、B細胞は哺乳類では骨髄で成熟する。","a":"○","exp":"正しい。リンパ球の成熟場所を区別する。","point":"T＝胸腺／B＝骨髄"},{"id":106,"priority":"A","unit":"免疫","theme":"免疫","q":"補体は獲得免疫にしか関与せず、自然免疫には関係しない。","a":"×","exp":"補体は自然免疫にも関わるので不正解。正しくは、病原体の溶解や食作用の促進などに働く。","point":"補体＝自然免疫にも関与"},{"id":107,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物の輸送","q":"木部は主に水や無機塩類を根から地上部へ運ぶ通路である。","a":"○","exp":"正しい。木部の道管や仮道管を通って水などが輸送される。","point":"木部＝水・無機塩類"},{"id":108,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物の輸送","q":"師部は光合成産物を常に根から葉へ向かう一方向だけに輸送する。","a":"×","exp":"輸送方向が限定されているので不正解。正しくは、師部では供給部位から利用・貯蔵部位へ、状況に応じて方向が決まる。","point":"師部＝ソースからシンクへ"},{"id":109,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の輸送","q":"蒸散は葉などから水が水蒸気として失われる現象で、水の吸い上げに寄与する。","a":"○","exp":"正しい。蒸散によって生じる張力が木部の水を引き上げる。","point":"蒸散流"},{"id":110,"priority":"S","unit":"植物の構造・生理・生殖","theme":"気孔","q":"乾燥条件ではアブシシン酸が関与し、孔辺細胞からの水分流出などを通じて気孔が閉じやすくなる。","a":"○","exp":"正しい。ABAは乾燥ストレス時の気孔閉鎖に関わる。","point":"ABA＝気孔閉鎖"},{"id":111,"priority":"A","unit":"植物の構造・生理・生殖","theme":"気孔","q":"孔辺細胞にK⁺が流入すると浸透圧が低下し、水が流出して気孔が開く。","a":"×","exp":"浸透圧変化と水の移動が逆なので不正解。正しくは、K⁺流入で浸透圧が高まり、水が流入して孔辺細胞が膨張し、気孔が開く。","point":"K⁺流入→水流入→気孔開口"},{"id":112,"priority":"A","unit":"植物の構造・生理・生殖","theme":"根","q":"根毛は根の表面積を大きくし、水や無機塩類の吸収に役立つ。","a":"○","exp":"正しい。根毛は表皮細胞が伸びた構造である。","point":"根毛＝吸収面積を増やす"},{"id":113,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"オーキシンは、茎の細胞伸長や頂芽優勢などに関わる植物ホルモンである。","a":"○","exp":"正しい。オーキシンは植物の成長や屈性に重要である。","point":"オーキシン＝伸長・頂芽優勢"},{"id":114,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"茎の光屈性では、オーキシンが光の当たる側に多く集まり、その側の伸長を促進する。","a":"×","exp":"オーキシンの偏りの向きが逆なので不正解。正しくは、一般に光の当たらない側に多く分布し、その側の伸長が大きくなる。","point":"光の反対側で伸長"},{"id":115,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"頂芽優勢では、頂芽由来のオーキシンが側芽の成長を抑制することに関わる。","a":"○","exp":"正しい。頂芽を取り除くと側芽が成長しやすくなる。","point":"頂芽優勢＝オーキシン"},{"id":116,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"ジベレリンは種子の発芽を促進し、イネ科種子では糊粉層でのアミラーゼ合成を促す。","a":"○","exp":"正しい。アミラーゼによるデンプン分解で胚の成長に必要な糖が供給される。","point":"ジベレリン→アミラーゼ"},{"id":117,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"サイトカイニンは細胞分裂を促進し、葉の老化を遅らせる働きもある。","a":"○","exp":"正しい。オーキシンとの相互作用で器官形成にも関わる。","point":"サイトカイニン＝細胞分裂"},{"id":118,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"エチレンは気体の植物ホルモンで、果実の成熟を促進する。","a":"○","exp":"正しい。落葉・落果などにも関係する。","point":"エチレン＝果実成熟"},{"id":119,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"アブシシン酸は種子の発芽を促進し、休眠を解除する代表的な植物ホルモンである。","a":"×","exp":"ABAの主な作用が逆なので不正解。正しくは、ABAは種子の休眠を促進し、発芽を抑制する方向に働く。","point":"ABA＝休眠促進"},{"id":120,"priority":"A","unit":"植物の構造・生理・生殖","theme":"光周性","q":"植物の花芽形成では、日長だけでなく連続した暗期の長さが重要になる場合がある。","a":"○","exp":"正しい。短日植物・長日植物の反応は暗期の長さで説明できる。","point":"光周性＝暗期も重要"},{"id":121,"priority":"A","unit":"植物の構造・生理・生殖","theme":"光周性","q":"短日植物は、一般に暗期が限界暗期より短いときに花芽形成が促進される。","a":"×","exp":"短日植物の条件が逆なので不正解。正しくは、一般に連続した暗期が限界暗期より長いと花芽形成が促進される。","point":"短日植物＝長い暗期"},{"id":122,"priority":"A","unit":"植物の構造・生理・生殖","theme":"光受容","q":"フィトクロムは赤色光と遠赤色光を受容し、光周性や発芽などに関係する。","a":"○","exp":"正しい。Pr型とPfr型の間で光による相互変換が起こる。","point":"フィトクロム＝赤色・遠赤色光"},{"id":123,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の分類","q":"C4植物では、葉肉細胞で二酸化炭素を最初に固定し、維管束鞘細胞でカルビン回路を行うのが典型的である。","a":"○","exp":"正しい。C4植物は細胞間でCO₂濃縮の仕組みを持つ。","point":"C4の空間的分業"},{"id":124,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の水分","q":"水は一般に水ポテンシャルの低い方から高い方へ移動する。","a":"×","exp":"水の移動方向が逆なので不正解。正しくは、水は水ポテンシャルの高い方から低い方へ移動する。","point":"水ポテンシャルの高→低"},{"id":125,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物の生殖","q":"被子植物の重複受精では、一つの精細胞が卵細胞と融合し、もう一つが中央細胞の極核などと融合する。","a":"○","exp":"正しい。胚と胚乳の形成につながる。","point":"重複受精"},{"id":126,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の生殖","q":"被子植物の胚乳は、受精した卵細胞から発達する。","a":"×","exp":"胚乳の由来が誤りなので不正解。正しくは、胚乳は通常、精細胞と中央細胞（極核）との融合によって生じる。","point":"卵細胞→胚／中央細胞→胚乳"},{"id":127,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の生殖","q":"花粉は雄性配偶体にあたり、胚のうは雌性配偶体にあたる。","a":"○","exp":"正しい。花粉と胚のうはそれぞれ雄性・雌性の配偶体である。","point":"花粉と胚のう"},{"id":128,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の生殖","q":"被子植物の種皮は、受精後に胚珠の珠皮が発達してできる。","a":"○","exp":"正しい。胚珠の珠皮が種皮になる。","point":"珠皮→種皮"},{"id":129,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の生理","q":"マメ科植物の根粒には根粒菌が共生し、大気中の窒素を固定する。","a":"○","exp":"正しい。根粒菌の窒素固定によって植物は利用可能な窒素化合物を得やすくなる。","point":"根粒菌＝窒素固定"},{"id":130,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の生理","q":"菌根菌との共生は、植物の根によるリンなどの無機養分の吸収を助けることがある。","a":"○","exp":"正しい。菌根は植物の養分吸収を補助する。","point":"菌根＝養分吸収を補助"},{"id":131,"priority":"S","unit":"発生・生殖","theme":"減数分裂","q":"精子形成では、一次精母細胞1個から減数分裂を経て、通常4個の精細胞が生じる。","a":"○","exp":"正しい。精細胞はその後、形態変化を経て精子になる。","point":"精子形成＝4個"},{"id":132,"priority":"A","unit":"発生・生殖","theme":"減数分裂","q":"卵形成では、減数分裂によって通常4個の同じ大きさの卵細胞ができる。","a":"×","exp":"卵形成では細胞質が不均等に分配されるので不正解。正しくは、通常、大きな卵細胞1個と極体が生じる。","point":"卵形成＝卵1個＋極体"},{"id":133,"priority":"A","unit":"発生・生殖","theme":"受精","q":"受精によって、卵と精子の核が融合し、通常は二倍体の接合子が形成される。","a":"○","exp":"正しい。半数体の配偶子が融合して染色体数が二倍体に戻る。","point":"受精＝二倍体回復"},{"id":134,"priority":"A","unit":"発生・生殖","theme":"初期発生","q":"卵割では、細胞分裂のたびに胚全体の大きさが大きく増加する。","a":"×","exp":"卵割初期には胚全体の大きさがほぼ増加しないので不正解。正しくは、細胞が小さく分割されていく。","point":"卵割＝成長を伴わない分裂"},{"id":135,"priority":"A","unit":"発生・生殖","theme":"初期発生","q":"胞胚には、胞胚腔と呼ばれる空間が形成されることがある。","a":"○","exp":"正しい。胞胚腔を持つ段階が胞胚である。","point":"胞胚腔"},{"id":136,"priority":"S","unit":"発生・生殖","theme":"初期発生","q":"原腸形成では、細胞の移動などによって外胚葉・中胚葉・内胚葉が形成される。","a":"○","exp":"正しい。三胚葉の形成は器官分化の基盤となる。","point":"原腸形成＝三胚葉"},{"id":137,"priority":"S","unit":"発生・生殖","theme":"胚葉","q":"脊椎動物の神経系は、主に内胚葉から形成される。","a":"×","exp":"神経系の由来が誤りなので不正解。正しくは、神経系は主に外胚葉から形成される。","point":"神経系＝外胚葉"},{"id":138,"priority":"A","unit":"発生・生殖","theme":"胚葉","q":"脊椎動物の筋肉や骨格の多くは、中胚葉に由来する。","a":"○","exp":"正しい。中胚葉は筋肉、骨格、循環器、腎臓などの形成に関わる。","point":"筋肉・骨格＝中胚葉"},{"id":139,"priority":"A","unit":"発生・生殖","theme":"胚葉","q":"消化管の上皮や呼吸器の上皮の多くは、内胚葉に由来する。","a":"○","exp":"正しい。消化管や呼吸器の上皮は主に内胚葉由来である。","point":"消化管・呼吸器上皮＝内胚葉"},{"id":140,"priority":"S","unit":"発生・生殖","theme":"形成体","q":"両生類のシュペーマンの実験では、原口背唇部が周囲の細胞の発生を誘導する形成体として働くことが示された。","a":"○","exp":"正しい。原口背唇部は神経誘導や体軸形成に関わる。","point":"形成体＝原口背唇部"},{"id":141,"priority":"A","unit":"発生・生殖","theme":"形成体","q":"形成体は、それ自身だけで個体のすべての器官を直接つくり出す組織である。","a":"×","exp":"形成体の働きの理解が誤りなので不正解。正しくは、形成体は周囲の細胞の分化や体軸形成を誘導する。","point":"形成体＝周囲を誘導"},{"id":142,"priority":"A","unit":"発生・生殖","theme":"ショウジョウバエ","q":"ショウジョウバエのビコイド遺伝子産物は、胚の前端側で高濃度となり、前方構造の形成に関わる。","a":"○","exp":"正しい。ビコイドmRNAは卵の前端側に局在する母性効果遺伝子である。","point":"ビコイド＝前方"},{"id":143,"priority":"A","unit":"発生・生殖","theme":"ショウジョウバエ","q":"ショウジョウバエのナノス遺伝子産物は、胚の前端側に多く存在し、頭部形成を促進する。","a":"×","exp":"局在と働きが誤りなので不正解。正しくは、ナノスは後端側に局在し、後方構造の形成に関わる。","point":"ナノス＝後方"},{"id":144,"priority":"A","unit":"発生・生殖","theme":"発生遺伝子","q":"Hox遺伝子群は、動物の体の前後軸に沿った領域の identity（どの構造になるか）の決定に関わる。","a":"○","exp":"正しい。Hox遺伝子は体節や領域の特徴づけに関わる。","point":"Hox＝前後軸の位置情報"},{"id":145,"priority":"A","unit":"発生・生殖","theme":"発生遺伝子","q":"Hox遺伝子はショウジョウバエだけに存在し、脊椎動物には存在しない。","a":"×","exp":"Hox遺伝子は多くの動物に保存されているので不正解。正しくは、ショウジョウバエにも脊椎動物にも存在する。","point":"Hoxは動物に広く保存"},{"id":146,"priority":"A","unit":"発生・生殖","theme":"ヒトの生殖","q":"排卵直前には黄体形成ホルモン（LH）の急激な分泌増加、すなわちLHサージが起こる。","a":"○","exp":"正しい。LHサージが排卵を誘発する。","point":"LHサージ＝排卵"},{"id":147,"priority":"A","unit":"発生・生殖","theme":"ヒトの生殖","q":"排卵後に形成される黄体は、主にプロゲステロンを分泌して子宮内膜の維持に関わる。","a":"○","exp":"正しい。黄体はプロゲステロンを分泌し、妊娠成立に備える。","point":"黄体＝プロゲステロン"},{"id":148,"priority":"A","unit":"発生・生殖","theme":"胎生","q":"胎盤では母体と胎児の血液が通常そのまま直接混ざり合い、同じ血液として循環する。","a":"×","exp":"母体血と胎児血は通常直接混ざらないので不正解。正しくは、胎盤の膜を介して酸素・栄養・老廃物などが交換される。","point":"胎盤＝血液は通常直接混ざらない"},{"id":149,"priority":"S","unit":"生態系・バイオーム・進化","theme":"バイオーム","q":"バイオームの分布には、主に気温と降水量が大きく関係する。","a":"○","exp":"正しい。気候条件が優占する植生を大きく左右する。","point":"バイオーム＝気温＋降水量"},{"id":150,"priority":"A","unit":"生態系・バイオーム・進化","theme":"バイオーム","q":"熱帯多雨林は、年間を通じて高温で降水量が多い地域に発達する。","a":"○","exp":"正しい。常緑広葉樹が優占し、種多様性が高い。","point":"熱帯多雨林＝高温多雨"},{"id":151,"priority":"A","unit":"生態系・バイオーム・進化","theme":"バイオーム","q":"サバンナは、年間を通じて降水量が多く、乾季がほとんど存在しない森林である。","a":"×","exp":"降水の季節性が誤りなので不正解。正しくは、サバンナは雨季と乾季があり、草本を中心に樹木が点在する。","point":"サバンナ＝雨季・乾季"},{"id":152,"priority":"A","unit":"生態系・バイオーム・進化","theme":"バイオーム","q":"砂漠では降水量が少なく、植物の生育が水不足によって制限されやすい。","a":"○","exp":"正しい。乾燥への適応を持つ植物が見られる。","point":"砂漠＝降水量が少ない"},{"id":153,"priority":"A","unit":"生態系・バイオーム・進化","theme":"バイオーム","q":"タイガは、常緑広葉樹を中心とする熱帯の森林である。","a":"×","exp":"タイガの植生と気候が誤りなので不正解。正しくは、タイガは亜寒帯に広がる針葉樹林である。","point":"タイガ＝亜寒帯針葉樹林"},{"id":154,"priority":"A","unit":"生態系・バイオーム・進化","theme":"バイオーム","q":"ツンドラでは永久凍土が見られる地域があり、樹木がほとんど生育しない。","a":"○","exp":"正しい。コケ植物や地衣類、草本などが見られる。","point":"ツンドラ＝永久凍土・低木草本"},{"id":155,"priority":"S","unit":"生態系・バイオーム・進化","theme":"遷移","q":"一次遷移は、土壌がほとんど形成されていない裸地などから始まる遷移である。","a":"○","exp":"正しい。溶岩上や新たに露出した岩石地などが例である。","point":"一次遷移＝土壌ほぼなし"},{"id":156,"priority":"S","unit":"生態系・バイオーム・進化","theme":"遷移","q":"二次遷移は、火山噴火後の新しい溶岩のように土壌が全くない場所から必ず始まる。","a":"×","exp":"開始環境が一次遷移の例なので不正解。正しくは、二次遷移は、攪乱後も土壌や種子・地下器官などが残る場所から始まる。","point":"二次遷移＝土壌が残る"},{"id":157,"priority":"A","unit":"生態系・バイオーム・進化","theme":"遷移","q":"極相は、遷移の最終段階に成立し、比較的安定した群集を指す。","a":"○","exp":"正しい。ただし環境変化や攪乱によって変化しうる。","point":"極相＝比較的安定した群集"},{"id":158,"priority":"S","unit":"生態系・バイオーム・進化","theme":"窒素循環","q":"窒素固定では、大気中の窒素分子N₂がアンモニアなどの窒素化合物に変換される。","a":"○","exp":"正しい。根粒菌などの窒素固定生物が関わる。","point":"窒素固定＝N₂を還元"},{"id":159,"priority":"S","unit":"生態系・バイオーム・進化","theme":"窒素循環","q":"硝化では、硝酸イオンが窒素ガスへ変換される。","a":"×","exp":"硝化と脱窒を取り違えているので不正解。正しくは、硝化ではアンモニウムイオンが亜硝酸イオン、さらに硝酸イオンへ酸化される。","point":"硝化＝NH₄⁺→NO₂⁻→NO₃⁻"},{"id":160,"priority":"S","unit":"生態系・バイオーム・進化","theme":"窒素循環","q":"脱窒では、硝酸イオンなどが還元されて窒素ガスとして大気中へ戻る。","a":"○","exp":"正しい。脱窒細菌などが酸素の乏しい環境で行う。","point":"脱窒＝NO₃⁻→N₂"},{"id":161,"priority":"A","unit":"生態系・バイオーム・進化","theme":"窒素循環","q":"アンモニア化では、生物の遺体や排出物に含まれる有機窒素化合物がアンモニウムイオンなどに分解される。","a":"○","exp":"正しい。分解者による有機物分解の一部である。","point":"アンモニア化＝有機窒素→NH₄⁺"},{"id":162,"priority":"A","unit":"生態系・バイオーム・進化","theme":"物質循環","q":"生態系における炭素は、光合成によって無機炭素から有機物へ取り込まれる。","a":"○","exp":"正しい。生産者がCO₂を固定して有機物を合成する。","point":"炭素固定＝光合成"},{"id":163,"priority":"A","unit":"生態系・バイオーム・進化","theme":"エネルギー","q":"生態系のエネルギーは物質のように循環し、最終的にすべて生産者へ戻る。","a":"×","exp":"エネルギーは物質のように循環しないので不正解。正しくは、エネルギーは食物連鎖を通って移動し、各段階で熱として散逸する。","point":"物質は循環・エネルギーは流れる"},{"id":164,"priority":"A","unit":"生態系・バイオーム・進化","theme":"エネルギー","q":"エネルギー量を表すピラミッドは、通常、上位の栄養段階ほど小さくなる。","a":"○","exp":"正しい。各栄養段階で利用可能なエネルギーが減少するため、エネルギーピラミッドは逆転しない。","point":"エネルギーピラミッドは正立"},{"id":165,"priority":"A","unit":"生態系・バイオーム・進化","theme":"個体群","q":"環境収容力は、ある環境が長期的に維持できる個体群の大きさの目安である。","a":"○","exp":"正しい。資源や環境条件によって決まる。","point":"環境収容力K"},{"id":166,"priority":"A","unit":"生態系・バイオーム・進化","theme":"相互作用","q":"競争排除則によれば、同じ資源を同じように利用する2種は、長期的に必ず同じ場所で安定して共存できる。","a":"×","exp":"競争排除則の内容が逆なので不正解。正しくは、完全に同じニッチを占める2種は、長期的に安定して共存しにくい。","point":"競争排除則"},{"id":167,"priority":"S","unit":"生態系・バイオーム・進化","theme":"進化","q":"自然選択は、集団内に存在する遺伝的変異に対して働き、世代を経た形質や遺伝子頻度の変化につながる。","a":"○","exp":"正しい。個体が必要に応じて進化するのではなく、集団の遺伝的構成が変化する。","point":"自然選択と集団の変化"},{"id":168,"priority":"A","unit":"生態系・バイオーム・進化","theme":"進化","q":"自然選択は、生物が必要とする形質を自分の意思で獲得し、その形質を子に伝える現象である。","a":"×","exp":"進化を目的的に捉えているので不正解。正しくは、自然選択は遺伝的変異の中で繁殖成功に差が生じる過程である。","point":"進化に目的はない"},{"id":169,"priority":"A","unit":"生態系・バイオーム・進化","theme":"進化","q":"遺伝的浮動は、特に個体数の小さい集団で、偶然によって対立遺伝子頻度が変化する現象である。","a":"○","exp":"正しい。自然選択とは異なり、偶然の影響が大きい。","point":"遺伝的浮動＝偶然・小集団で大きい"},{"id":170,"priority":"A","unit":"生態系・バイオーム・進化","theme":"進化","q":"ハーディ・ワインベルグ平衡では、対立遺伝子頻度をpとqとすると、遺伝子型頻度はp²、2pq、q²で表される。","a":"○","exp":"正しい。p+q=1であり、p²+2pq+q²=1となる。","point":"p²＋2pq＋q²"},{"id":171,"priority":"S","unit":"実験・観察・感覚","theme":"顕微鏡","q":"接眼ミクロメーターの1目盛りの長さは、対物レンズの倍率を変えると変化するため、倍率ごとに校正が必要である。","a":"○","exp":"正しい。対物ミクロメーターを使って、対物レンズごとに接眼目盛りの実長を求める。","point":"接眼ミクロメーターは倍率ごとに校正"},{"id":172,"priority":"A","unit":"実験・観察・感覚","theme":"顕微鏡","q":"対物ミクロメーターは、観察対象の長さを直接測るために接眼レンズ内に取り付ける目盛りである。","a":"×","exp":"取り付け場所と用途が誤りなので不正解。正しくは、対物ミクロメーターは既知の長さの目盛りが刻まれたスライドガラスで、校正に使う。","point":"対物＝ステージ上の基準目盛り"},{"id":173,"priority":"A","unit":"実験・観察・感覚","theme":"顕微鏡","q":"顕微鏡の倍率を高くすると、一般に視野の直径は小さくなる。","a":"○","exp":"正しい。倍率を上げると見える範囲は狭くなる。","point":"倍率↑・視野↓"},{"id":174,"priority":"A","unit":"実験・観察・感覚","theme":"顕微鏡","q":"顕微鏡の総合倍率は、接眼レンズの倍率と対物レンズの倍率を掛け合わせて求める。","a":"○","exp":"正しい。例えば接眼10倍・対物40倍なら総合400倍である。","point":"総合倍率＝接眼×対物"},{"id":175,"priority":"A","unit":"実験・観察・感覚","theme":"顕微鏡","q":"電子顕微鏡のうち、走査型電子顕微鏡（SEM）は主に試料内部の薄い切片を透過して観察する。","a":"×","exp":"透過型と走査型を取り違えているので不正解。正しくは、SEMは試料表面の形状観察に適し、内部の薄切片観察はTEMが得意である。","point":"SEM＝表面／TEM＝内部の超薄切片"},{"id":176,"priority":"A","unit":"実験・観察・感覚","theme":"視覚","q":"網膜の中心窩には錐体細胞が多く、細かいものを見分ける視力に関係する。","a":"○","exp":"正しい。中心窩は視力が高い部位である。","point":"中心窩＝錐体・高い視力"},{"id":177,"priority":"A","unit":"実験・観察・感覚","theme":"視覚","q":"盲斑には視細胞が密集しているため、光を最も敏感に感じ取ることができる。","a":"×","exp":"視細胞が存在しないので不正解。正しくは、盲斑は視神経が眼球から出る部分で、視細胞がない。","point":"盲斑＝視細胞なし"},{"id":178,"priority":"A","unit":"実験・観察・感覚","theme":"視覚","q":"桿体細胞は暗所での視覚に適し、色の識別にはほとんど関与しない。","a":"○","exp":"正しい。錐体細胞は明所視や色覚に関係する。","point":"桿体＝暗所／錐体＝色・高解像度"},{"id":179,"priority":"A","unit":"実験・観察・感覚","theme":"視覚","q":"網膜では、光を受け取る視細胞が神経節細胞よりも眼球の内側、つまり光が最初に当たる側に位置する。","a":"×","exp":"網膜の細胞配列の説明が逆なので不正解。正しくは、ヒトの網膜では光は神経節細胞などの層を通過してから視細胞に届く。","point":"ヒト網膜は倒立配置"},{"id":180,"priority":"A","unit":"実験・観察・感覚","theme":"細胞観察","q":"光学顕微鏡では、分解能は主に光の波長や対物レンズの開口数に左右される。","a":"○","exp":"正しい。倍率を上げるだけでは細部を見分ける能力（分解能）は無限に高まらない。","point":"倍率と分解能は別"},{"id":181,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"真核細胞では、ミトコンドリアの外膜にクリステが形成される。","a":"×","exp":"クリステは内膜の折れ込みなので不正解。正しくは、ミトコンドリアの内膜が折れ込んでクリステを形成する。","point":"クリステ＝内膜"},{"id":182,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞小器官","q":"ミトコンドリアでは、解糖系からクエン酸回路までのすべての反応がマトリックスで行われる。","a":"×","exp":"解糖系の場所が誤りなので不正解。正しくは、解糖系は細胞質基質、クエン酸回路はミトコンドリアのマトリックスで行われる。","point":"解糖系とクエン酸回路の場所"},{"id":183,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"膜輸送","q":"水分子は脂質二重層を通過できないため、水の移動には必ずATPを使うポンプが必要である。","a":"×","exp":"水分子は脂質二重層をある程度通過でき、アクアポリンも通路となるので不正解。正しくは、水は水ポテンシャル勾配に従って受動的に移動し、その移動にATPを直接使わない。","point":"水の移動＝浸透・アクアポリン"},{"id":184,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"細胞骨格","q":"アクチンフィラメントはチューブリンから構成され、紡錘糸を形成する。","a":"×","exp":"構成タンパク質と主な役割が誤りなので不正解。正しくは、アクチンフィラメントはアクチンからなり、細胞運動や収縮などに関わる。","point":"アクチンとチューブリン"},{"id":185,"priority":"A","unit":"細胞・細胞小器官・膜輸送","theme":"植物細胞","q":"植物細胞の細胞壁は、主にペプチドグリカンから構成される。","a":"×","exp":"ペプチドグリカンは細菌の細胞壁成分なので不正解。正しくは、植物細胞壁の主成分はセルロースである。","point":"植物＝セルロース"},{"id":186,"priority":"S","unit":"遺伝情報・遺伝","theme":"転写・翻訳","q":"翻訳では、DNAの塩基配列を直接読み取りながら、リボソームがアミノ酸をつなぐ。","a":"×","exp":"翻訳で直接読み取るのはDNAではないので不正解。正しくは、リボソームはmRNAのコドンを読み取り、アミノ酸をつなぐ。","point":"翻訳＝mRNAを読む"},{"id":187,"priority":"A","unit":"遺伝情報・遺伝","theme":"転写・翻訳","q":"コドンはtRNA上の3塩基配列であり、アミノ酸を指定する。","a":"×","exp":"コドンの場所が誤りなので不正解。正しくは、コドンはmRNA上の3塩基配列で、tRNA上にはアンチコドンがある。","point":"mRNA＝コドン／tRNA＝アンチコドン"},{"id":188,"priority":"A","unit":"遺伝情報・遺伝","theme":"遺伝子発現","q":"スプライシングでは、エキソンが除去され、イントロンが連結される。","a":"×","exp":"除去・連結する部分が逆なので不正解。正しくは、一般にイントロンが除去され、エキソンが連結される。","point":"イントロン除去"},{"id":189,"priority":"A","unit":"遺伝情報・遺伝","theme":"遺伝子発現","q":"RNAポリメラーゼは、タンパク質のアミノ酸配列を決めるコドンを直接読み取って翻訳を行う。","a":"×","exp":"RNAポリメラーゼの役割が誤りなので不正解。正しくは、RNAポリメラーゼは転写を行い、翻訳はリボソームが担う。","point":"RNAポリメラーゼ＝転写"},{"id":190,"priority":"A","unit":"遺伝情報・遺伝","theme":"メンデル遺伝","q":"対立遺伝子は、必ず同じ染色体上の異なる位置に存在する遺伝子である。","a":"×","exp":"存在位置の説明が誤りなので不正解。正しくは、対立遺伝子は相同染色体上の同じ遺伝子座にある、同じ形質に関わる異なる遺伝子である。","point":"対立遺伝子＝同じ遺伝子座"},{"id":191,"priority":"A","unit":"遺伝情報・遺伝","theme":"メンデル遺伝","q":"組換え価は、同じ染色体上にある遺伝子間の距離に関係なく、常に100%になる。","a":"×","exp":"組換え価の説明が誤りなので不正解。正しくは、組換え価は遺伝子間距離が大きいほど高くなる傾向があるが、最大50%である。","point":"組換え価の上限＝50%"},{"id":192,"priority":"A","unit":"遺伝情報・遺伝","theme":"集団遺伝","q":"ハーディ・ワインベルグ平衡では、優性遺伝子の頻度は必ず劣性遺伝子の頻度より高くなる。","a":"×","exp":"優性・劣性と遺伝子頻度を結びつけているので不正解。正しくは、優性か劣性かは表現型の現れ方であり、対立遺伝子頻度の大小を決めない。","point":"優性＝頻度が高い、ではない"},{"id":193,"priority":"A","unit":"遺伝情報・遺伝","theme":"染色体","q":"減数第一分裂では姉妹染色分体が分離し、減数第二分裂では相同染色体が分離する。","a":"×","exp":"分離する対象が逆なので不正解。正しくは、第一分裂で相同染色体、第二分裂で姉妹染色分体が分離する。","point":"第一＝相同／第二＝姉妹"},{"id":194,"priority":"S","unit":"代謝・光合成・呼吸","theme":"光合成","q":"光合成で発生する酸素は、カルビン回路で二酸化炭素が分解されることによって生じる。","a":"×","exp":"酸素の由来が誤りなので不正解。正しくは、光反応で水が分解されることによって酸素が発生する。","point":"酸素は水由来"},{"id":195,"priority":"A","unit":"代謝・光合成・呼吸","theme":"光合成","q":"C4植物では、最初の二酸化炭素固定をRubiscoが行い、PEPカルボキシラーゼは働かない。","a":"×","exp":"最初の固定酵素が誤りなので不正解。正しくは、C4植物では葉肉細胞のPEPカルボキシラーゼが最初のCO₂固定を行う。","point":"C4＝PEPカルボキシラーゼ"},{"id":196,"priority":"S","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"好気呼吸の電子伝達系は、ミトコンドリアのマトリックスに存在する。","a":"×","exp":"電子伝達系の場所が誤りなので不正解。正しくは、電子伝達系はミトコンドリア内膜に存在する。","point":"電子伝達系＝内膜"},{"id":197,"priority":"A","unit":"代謝・光合成・呼吸","theme":"呼吸","q":"酸素がない条件では、解糖系も必ず停止するため、発酵によってATPを得ることはできない。","a":"×","exp":"解糖系の継続に関する説明が誤りなので不正解。正しくは、発酵ではNAD⁺を再生し、酸素がなくても解糖系を続けて少量のATPを得られる。","point":"発酵でNAD⁺再生"},{"id":198,"priority":"S","unit":"神経・内分泌・恒常性","theme":"活動電位","q":"活動電位の脱分極では、K⁺が細胞外から流入することによって膜電位が正になる。","a":"×","exp":"脱分極時のイオン移動が誤りなので不正解。正しくは、脱分極では主にNa⁺が細胞内へ流入する。","point":"脱分極＝Na⁺流入"},{"id":199,"priority":"A","unit":"神経・内分泌・恒常性","theme":"活動電位","q":"再分極では電位依存性K⁺チャネルが閉じ、K⁺の流出が起こらなくなることが主な原因となる。","a":"×","exp":"再分極の仕組みが誤りなので不正解。正しくは、電位依存性K⁺チャネルが開いてK⁺が流出することで、膜電位が戻る。","point":"再分極＝K⁺流出"},{"id":200,"priority":"A","unit":"神経・内分泌・恒常性","theme":"神経細胞","q":"有髄神経では、活動電位が髄鞘に覆われた部分の全域で連続的に発生する。","a":"×","exp":"興奮の伝わり方が誤りなので不正解。正しくは、有髄神経ではランビエ絞輪で活動電位が再生され、跳躍伝導が起こる。","point":"ランビエ絞輪・跳躍伝導"},{"id":201,"priority":"A","unit":"神経・内分泌・恒常性","theme":"グリア細胞","q":"中枢神経系の髄鞘はシュワン細胞が形成し、末梢神経系の髄鞘はオリゴデンドロサイトが形成する。","a":"×","exp":"細胞の対応が逆なので不正解。正しくは、中枢はオリゴデンドロサイト、末梢はシュワン細胞が髄鞘を形成する。","point":"中枢＝オリゴ／末梢＝シュワン"},{"id":202,"priority":"A","unit":"神経・内分泌・恒常性","theme":"シナプス","q":"化学シナプスでは、神経伝達物質がシナプス前膜の受容体に結合して、次の神経細胞へ情報が伝わる。","a":"×","exp":"受容体の位置が誤りなので不正解。正しくは、神経伝達物質はシナプス後膜の受容体に結合する。","point":"受容体＝シナプス後膜"},{"id":203,"priority":"A","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"インスリンは膵臓のランゲルハンス島A細胞（α細胞）から分泌される。","a":"×","exp":"分泌細胞が誤りなので不正解。正しくは、インスリンはβ細胞、グルカゴンはα細胞から分泌される。","point":"β＝インスリン／α＝グルカゴン"},{"id":204,"priority":"A","unit":"神経・内分泌・恒常性","theme":"内分泌","q":"ペプチドホルモンは脂溶性であるため、細胞膜を自由に通過し、細胞内受容体に結合する。","a":"×","exp":"性質と受容体の場所が誤りなので不正解。正しくは、ペプチドホルモンは水溶性で、一般に細胞膜上の受容体に結合する。","point":"ペプチド＝水溶性・膜受容体"},{"id":205,"priority":"A","unit":"神経・内分泌・恒常性","theme":"恒常性","q":"負のフィードバックでは、最初の変化をさらに強める方向に調節が働く。","a":"×","exp":"調節の向きが誤りなので不正解。正しくは、負のフィードバックは最初の変化を打ち消す方向に働く。","point":"負＝変化を打ち消す"},{"id":206,"priority":"A","unit":"免疫","theme":"自然免疫","q":"好中球は抗体を産生することで、細菌を特異的に中和する。","a":"×","exp":"好中球の役割が誤りなので不正解。正しくは、好中球は主に食作用を行い、抗体を産生するのは形質細胞である。","point":"好中球＝食作用"},{"id":207,"priority":"A","unit":"免疫","theme":"獲得免疫","q":"形質細胞は、B細胞ではなくキラーT細胞が分化してできる。","a":"×","exp":"分化元が誤りなので不正解。正しくは、形質細胞は活性化したB細胞から分化し、抗体を分泌する。","point":"形質細胞はB細胞由来"},{"id":208,"priority":"A","unit":"免疫","theme":"獲得免疫","q":"細胞性免疫では、抗体が感染細胞の表面に結合して細胞を直接溶解することが中心となる。","a":"×","exp":"細胞性免疫の中心的な仕組みが誤りなので不正解。正しくは、細胞性免疫ではキラーT細胞などが感染細胞を攻撃する。","point":"細胞性免疫＝T細胞"},{"id":209,"priority":"A","unit":"免疫","theme":"免疫記憶","q":"血清療法では、投与された抗体をもとに記憶B細胞が必ず形成される。","a":"×","exp":"受動免疫と免疫記憶を混同しているので不正解。正しくは、血清療法は既成抗体を受け取る受動免疫で、通常は記憶細胞を形成しない。","point":"受動免疫は記憶を作らない"},{"id":210,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物の輸送","q":"木部では、光合成産物であるショ糖が葉から根へ運ばれる。","a":"×","exp":"輸送物質が誤りなので不正解。正しくは、木部は主に水と無機塩類を運び、ショ糖などの有機物は師部を通って輸送される。","point":"木部＝水／師部＝有機物"},{"id":211,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の輸送","q":"師部では、光合成産物は必ず根から葉へ向かって輸送される。","a":"×","exp":"輸送方向が誤りなので不正解。正しくは、師部ではソース（供給部位）からシンク（利用・貯蔵部位）へ輸送される。","point":"師部＝ソース→シンク"},{"id":212,"priority":"A","unit":"植物の構造・生理・生殖","theme":"気孔","q":"乾燥時にはアブシシン酸の作用によって孔辺細胞にK⁺が流入し、気孔が開く。","a":"×","exp":"ABAと気孔の反応が逆なので不正解。正しくは、乾燥時にはABAが気孔閉鎖を促し、孔辺細胞からのイオン流出などが起こる。","point":"ABA＝気孔閉鎖"},{"id":213,"priority":"S","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"ジベレリンは種子の休眠を促進し、発芽を抑制する。","a":"×","exp":"ジベレリンの作用が誤りなので不正解。正しくは、ジベレリンは種子の発芽を促進し、ABAは休眠を促進する。","point":"ジベレリン＝発芽促進"},{"id":214,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物ホルモン","q":"サイトカイニンは主に果実の成熟を促進する気体の植物ホルモンである。","a":"×","exp":"エチレンと取り違えているので不正解。正しくは、果実の成熟を促進する気体の植物ホルモンはエチレンであり、サイトカイニンは細胞分裂などに関わる。","point":"エチレン＝果実成熟"},{"id":215,"priority":"A","unit":"植物の構造・生理・生殖","theme":"光周性","q":"長日植物は、連続した暗期が限界暗期より長いと花芽形成が促進される。","a":"×","exp":"長日植物の条件が逆なので不正解。正しくは、一般に長日植物は暗期が限界暗期より短い条件で花芽形成が促進される。","point":"長日＝短い暗期"},{"id":216,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の生殖","q":"被子植物の受精後、卵細胞は胚乳に、中央細胞は胚に発達する。","a":"×","exp":"胚と胚乳の由来が逆なので不正解。正しくは、卵細胞は胚に、中央細胞は胚乳に発達する。","point":"卵→胚／中央細胞→胚乳"},{"id":217,"priority":"A","unit":"植物の構造・生理・生殖","theme":"植物の生殖","q":"花粉は雌性配偶体であり、胚のうは雄性配偶体である。","a":"×","exp":"雌雄の対応が逆なので不正解。正しくは、花粉は雄性配偶体、胚のうは雌性配偶体である。","point":"花粉＝雄／胚のう＝雌"},{"id":218,"priority":"A","unit":"発生・生殖","theme":"減数分裂","q":"減数第一分裂では染色体数が変わらず、減数第二分裂で初めて半数になる。","a":"×","exp":"染色体数が半減する時期が誤りなので不正解。正しくは、相同染色体が分離する減数第一分裂で染色体数が半減する。","point":"半減＝第一分裂"},{"id":219,"priority":"A","unit":"発生・生殖","theme":"胚葉","q":"脊椎動物の表皮や神経系は、主に中胚葉に由来する。","a":"×","exp":"胚葉の由来が誤りなので不正解。正しくは、表皮と神経系は主に外胚葉に由来する。","point":"表皮・神経＝外胚葉"},{"id":220,"priority":"A","unit":"発生・生殖","theme":"発生","q":"原腸形成の後に、外胚葉・中胚葉・内胚葉が一つの胚葉に統合される。","a":"×","exp":"三胚葉の扱いが誤りなので不正解。正しくは、原腸形成によって三胚葉が形成され、それぞれ異なる組織や器官へ分化する。","point":"三胚葉は別々に分化"},{"id":221,"priority":"A","unit":"発生・生殖","theme":"ショウジョウバエ","q":"ショウジョウバエのビコイドは胚の後端側に局在し、腹部の形成を促す。","a":"×","exp":"局在と作用が誤りなので不正解。正しくは、ビコイドは前端側に局在し、前方構造の形成に関わる。","point":"ビコイド＝前方"},{"id":222,"priority":"A","unit":"発生・生殖","theme":"ショウジョウバエ","q":"ショウジョウバエのナノスは胚の前端側に局在し、頭部形成を促す。","a":"×","exp":"ナノスの局在と作用が誤りなので不正解。正しくは、ナノスは後端側に局在し、後方構造の形成に関わる。","point":"ナノス＝後方"},{"id":223,"priority":"A","unit":"生態系・バイオーム・進化","theme":"バイオーム","q":"日本の暖温帯では、一般にブナなどの落葉広葉樹林が最も典型的な植生となる。","a":"×","exp":"暖温帯の代表的植生が誤りなので不正解。正しくは、暖温帯では照葉樹林が代表的で、ブナ林は冷温帯に多い。","point":"暖温帯＝照葉樹林／冷温帯＝夏緑樹林"},{"id":224,"priority":"A","unit":"生態系・バイオーム・進化","theme":"遷移","q":"二次遷移では、土壌や種子などが残っていても、一次遷移より必ず遅く進行する。","a":"×","exp":"遷移速度の説明が誤りなので不正解。正しくは、一般に土壌や繁殖体が残る二次遷移は、一次遷移より速く進むことが多い。","point":"二次遷移は比較的速い"},{"id":225,"priority":"S","unit":"生態系・バイオーム・進化","theme":"窒素循環","q":"窒素固定細菌は、硝酸イオンを窒素ガスへ戻す脱窒だけを行う。","a":"×","exp":"窒素固定と脱窒を混同しているので不正解。正しくは、窒素固定はN₂をアンモニアなどに変え、脱窒は硝酸イオンなどをN₂へ戻す。","point":"窒素固定と脱窒の違い"},{"id":226,"priority":"A","unit":"生態系・バイオーム・進化","theme":"生態系","q":"生産者は、他の生物がつくった有機物だけを食べてエネルギーを得る従属栄養生物である。","a":"×","exp":"生産者の栄養様式が誤りなので不正解。正しくは、生産者は光合成などで無機物から有機物をつくる独立栄養生物である。","point":"生産者＝独立栄養"},{"id":227,"priority":"A","unit":"生態系・バイオーム・進化","theme":"進化","q":"自然選択は個体の一生の間に遺伝子を必要な方向へ変化させ、進化を起こす。","a":"×","exp":"自然選択が働く単位と時間の捉え方が誤りなので不正解。正しくは、自然選択によって世代を通じて集団の遺伝子頻度が変化する。","point":"進化＝集団・世代を通じた変化"},{"id":228,"priority":"A","unit":"生態系・バイオーム・進化","theme":"進化","q":"遺伝的浮動は、個体数が非常に大きい集団ほど偶然の影響が大きくなる。","a":"×","exp":"遺伝的浮動の集団サイズとの関係が逆なので不正解。正しくは、偶然による頻度変化は一般に小集団ほど大きくなりやすい。","point":"遺伝的浮動は小集団で強い"},{"id":229,"priority":"A","unit":"実験・観察・感覚","theme":"顕微鏡","q":"接眼ミクロメーターの目盛りは、対物ミクロメーターで一度校正すれば、対物レンズを変えても同じ実長を示す。","a":"×","exp":"倍率変更後も同じ実長という点が誤りなので不正解。正しくは、対物レンズを変えると接眼目盛りの実長が変わるため、倍率ごとに校正する。","point":"倍率ごとに校正"},{"id":230,"priority":"A","unit":"実験・観察・感覚","theme":"顕微鏡","q":"透過型電子顕微鏡（TEM）は主に試料表面の立体的な形状を観察し、走査型電子顕微鏡（SEM）は内部構造を観察する。","a":"×","exp":"TEMとSEMの用途が逆なので不正解。正しくは、TEMは試料内部の微細構造、SEMは表面形状の観察に適する。","point":"TEM＝内部／SEM＝表面"},{"id":231,"priority":"A","unit":"実験・観察・感覚","theme":"視覚","q":"錐体細胞は暗所で最もよく働き、桿体細胞は色の識別を担う。","a":"×","exp":"桿体と錐体の役割が逆なので不正解。正しくは、桿体は暗所視、錐体は色覚や明所視に関わる。","point":"桿体＝暗所／錐体＝色"},{"id":232,"priority":"A","unit":"生物の分類・微生物","theme":"ウイルス","q":"ウイルスは細胞膜・細胞質・リボソームを備え、自力で代謝と増殖を行う。","a":"×","exp":"ウイルスの構造と増殖様式が誤りなので不正解。正しくは、ウイルスは細胞構造を持たず、宿主細胞の仕組みを利用して増殖する。","point":"ウイルス＝細胞構造なし"},{"id":233,"priority":"A","unit":"生物の分類・微生物","theme":"原核生物","q":"細菌はすべて酸素を必要とし、酸素がない環境では生存できない。","a":"×","exp":"細菌の代謝様式を一律にしているので不正解。正しくは、細菌には好気性・嫌気性・通性嫌気性などさまざまなものがある。","point":"細菌の呼吸様式は多様"},{"id":234,"priority":"A","unit":"生物の分類・微生物","theme":"菌類","q":"菌類は光合成によって有機物を合成する独立栄養生物である。","a":"×","exp":"菌類の栄養様式が誤りなので不正解。正しくは、菌類は一般に有機物を分解・吸収する従属栄養生物である。","point":"菌類＝従属栄養"},{"id":235,"priority":"A","unit":"生物の分類・微生物","theme":"動物分類","q":"節足動物は背骨を持つ脊椎動物に分類される。","a":"×","exp":"分類が誤りなので不正解。正しくは、節足動物は外骨格と関節のある付属肢を持つ無脊椎動物である。","point":"節足動物＝無脊椎動物"},{"id":236,"priority":"A","unit":"生物の分類・微生物","theme":"動物分類","q":"軟体動物は、体節構造と関節のある脚を持つことを特徴とする。","a":"×","exp":"特徴が誤りなので不正解。正しくは、体節と関節のある付属肢は節足動物の特徴で、軟体動物は外套膜や筋肉質の足などを特徴とする。","point":"軟体動物と節足動物"}];
+
+    const STORAGE_KEY_QUESTIONS = 'meiji_bio_questions_v1';
+    const STORAGE_KEY_STATS = 'meiji_bio_stats_v1';
+    const STORAGE_KEY_API = 'meiji_bio_gemini_key_v1';
+
+    let questions = [];
+    let stats = {}; // { [id]: { attempts: number, correct: number, lastWrong: boolean } }
+    let sessionList = [];
+    let sessionIndex = 0;
+    let sessionCorrect = 0;
+    let sessionWrong = 0;
+    let pendingImportRows = [];
+    let lastDeletedBackup = null;
+    let undoTimer = null;
+
+    // ==========================================
+    // 2. PWA ICON & MANIFEST SETUP
+    // ==========================================
+    function setupPWA() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 192;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0f766e';
+      ctx.fillRect(0, 0, 192, 192);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 84px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('生物', 96, 100);
+      const iconUrl = canvas.toDataURL('image/png');
+      document.getElementById('apple-icon').href = iconUrl;
+
+      const manifest = {
+        name: '明治生物 一問一答マスター',
+        short_name: '明治生物236',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#f1f5f9',
+        theme_color: '#0f766e',
+        icons: [{ src: iconUrl, sizes: '192x192', type: 'image/png' }]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
+    }
+
+    // ==========================================
+    // 3. INIT & STORAGE
+    // ==========================================
+    function initApp() {
+      setupPWA();
+      const savedQ = localStorage.getItem(STORAGE_KEY_QUESTIONS);
+      if (savedQ) {
+        try {
+          const parsed = JSON.parse(savedQ);
+          questions = Array.isArray(parsed) && parsed.length > 0 ? parsed : [...INITIAL_QUESTIONS];
+        } catch (e) {
+          questions = [...INITIAL_QUESTIONS];
+        }
+      } else {
+        questions = [...INITIAL_QUESTIONS];
+        saveQuestions();
+      }
+
+      const savedS = localStorage.getItem(STORAGE_KEY_STATS);
+      if (savedS) {
+        try { stats = JSON.parse(savedS) || {}; } catch (e) { stats = {}; }
+      }
+
+      const savedKey = localStorage.getItem(STORAGE_KEY_API);
+      if (savedKey) {
+        document.getElementById('gemini-api-key-input').value = savedKey;
+      }
+
+      refreshUnitDropdowns();
+      resetSession();
+      renderAnalytics();
+      renderManageList();
+    }
+
+    function saveQuestions() {
+      localStorage.setItem(STORAGE_KEY_QUESTIONS, JSON.stringify(questions));
+      document.getElementById('header-subtitle').textContent = `全${questions.length}問収録・苦手分析対応`;
+      document.getElementById('manage-total-count').textContent = questions.length;
+    }
+
+    function saveStats() {
+      localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(stats));
+    }
+
+    function refreshUnitDropdowns() {
+      const units = [...new Set(questions.map(q => q.unit || '未分類'))];
+      const filterUnit = document.getElementById('filter-unit');
+      const manageUnit = document.getElementById('manage-unit-filter');
+      const curFilter = filterUnit.value;
+      const curManage = manageUnit.value;
+
+      filterUnit.innerHTML = '<option value="ALL">すべての分野（' + questions.length + '問）</option>';
+      manageUnit.innerHTML = '<option value="ALL">すべての分野</option>';
+
+      units.forEach(u => {
+        const cnt = questions.filter(q => (q.unit || '未分類') === u).length;
+        const opt1 = document.createElement('option');
+        opt1.value = u;
+        opt1.textContent = `${u} (${cnt})`;
+        filterUnit.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = u;
+        opt2.textContent = `${u} (${cnt})`;
+        manageUnit.appendChild(opt2);
+      });
+
+      if ([...filterUnit.options].some(o => o.value === curFilter)) filterUnit.value = curFilter;
+      if ([...manageUnit.options].some(o => o.value === curManage)) manageUnit.value = curManage;
+      document.getElementById('header-subtitle').textContent = `全${questions.length}問収録・苦手分析対応`;
+      document.getElementById('manage-total-count').textContent = questions.length;
+    }
+
+    // ==========================================
+    // 4. QUIZ LOGIC
+    // ==========================================
+    function isWeakQuestion(q) {
+      const s = stats[q.id];
+      if (!s || s.attempts === 0) return false;
+      const rate = s.correct / s.attempts;
+      return rate < 0.7 || s.lastWrong === true;
+    }
+
+    function resetSession() {
+      const unitVal = document.getElementById('filter-unit').value;
+      const modeVal = document.getElementById('filter-mode').value;
+
+      let filtered = questions.filter(q => unitVal === 'ALL' || (q.unit || '未分類') === unitVal);
+
+      if (modeVal === 'WEAK') {
+        filtered = filtered.filter(isWeakQuestion);
+      } else if (modeVal === 'UNANSWERED') {
+        filtered = filtered.filter(q => !stats[q.id] || stats[q.id].attempts === 0);
+      } else if (modeVal === 'PRIORITY_S') {
+        filtered = filtered.filter(q => q.priority === 'S');
+      }
+
+      if (modeVal === 'SHUFFLE' || modeVal === 'WEAK') {
+        filtered = [...filtered].sort(() => Math.random() - 0.5);
+      }
+
+      sessionList = filtered;
+      sessionIndex = 0;
+      sessionCorrect = 0;
+      sessionWrong = 0;
+      renderCurrentQuestion();
+    }
+
+    function renderCurrentQuestion() {
+      const card = document.getElementById('quiz-card');
+      const empty = document.getElementById('quiz-empty');
+      document.getElementById('quiz-session-score').textContent = `今回: ${sessionCorrect}勝 ${sessionWrong}敗`;
+
+      if (sessionList.length === 0) {
+        card.classList.add('hidden');
+        empty.classList.remove('hidden');
+        document.getElementById('quiz-progress-text').textContent = '0 / 0 問目';
+        document.getElementById('quiz-progress-bar').style.width = '0%';
+        return;
+      }
+
+      card.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      if (sessionIndex >= sessionList.length) {
+        sessionIndex = 0;
+      }
+
+      const q = sessionList[sessionIndex];
+      document.getElementById('quiz-progress-text').textContent = `${sessionIndex + 1} / ${sessionList.length} 問目`;
+      const pct = Math.round(((sessionIndex + 1) / sessionList.length) * 100);
+      document.getElementById('quiz-progress-bar').style.width = `${pct}%`;
+
+      document.getElementById('q-badge-id').textContent = `No.${q.id}`;
+      const pBadge = document.getElementById('q-badge-priority');
+      if (q.priority === 'S') {
+        pBadge.textContent = '重要度 S';
+        pBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800';
+      } else {
+        pBadge.textContent = `重要度 ${q.priority || 'A'}`;
+        pBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600';
+      }
+      document.getElementById('q-badge-unit').textContent = q.unit || '未分類';
+      document.getElementById('q-badge-theme').textContent = q.theme || '一般';
+
+      const s = stats[q.id];
+      const statEl = document.getElementById('q-badge-stat');
+      if (s && s.attempts > 0) {
+        const rate = Math.round((s.correct / s.attempts) * 100);
+        statEl.textContent = `正答率 ${rate}% (${s.correct}/${s.attempts})`;
+        statEl.className = rate < 70
+          ? 'ml-auto text-[11px] font-bold text-rose-600'
+          : 'ml-auto text-[11px] font-bold text-teal-600';
+      } else {
+        statEl.textContent = '未挑戦';
+        statEl.className = 'ml-auto text-[11px] font-semibold text-slate-400';
+      }
+
+      document.getElementById('q-text').textContent = q.q;
+
+      // Reset Answer State
+      document.getElementById('answer-controls-pre').classList.remove('hidden');
+      document.getElementById('answer-controls-post').classList.add('hidden');
+
+      const isTF = (q.a === '○' || q.a === '×');
+      if (isTF) {
+        document.getElementById('tf-buttons').classList.remove('hidden');
+        document.getElementById('term-reveal-wrap').classList.add('hidden');
+      } else {
+        document.getElementById('tf-buttons').classList.add('hidden');
+        document.getElementById('term-reveal-wrap').classList.remove('hidden');
+      }
+    }
+
+    function submitTF(userAns) {
+      const q = sessionList[sessionIndex];
+      const isCorrect = (userAns === q.a);
+      recordResult(q.id, isCorrect);
+      showPostAnswer(q, isCorrect, true);
+    }
+
+    function revealTermAnswer() {
+      const q = sessionList[sessionIndex];
+      showPostAnswer(q, null, false);
+    }
+
+    function recordTermJudge(isCorrect) {
+      const q = sessionList[sessionIndex];
+      recordResult(q.id, isCorrect);
+      nextQuestion();
+    }
+
+    function recordResult(qId, isCorrect) {
+      if (!stats[qId]) stats[qId] = { attempts: 0, correct: 0, lastWrong: false };
+      stats[qId].attempts += 1;
+      if (isCorrect) {
+        stats[qId].correct += 1;
+        stats[qId].lastWrong = false;
+        sessionCorrect += 1;
+      } else {
+        stats[qId].lastWrong = true;
+        sessionWrong += 1;
+      }
+      saveStats();
+      document.getElementById('quiz-session-score').textContent = `今回: ${sessionCorrect}勝 ${sessionWrong}敗`;
+    }
+
+    function showPostAnswer(q, isCorrect, isTF) {
+      document.getElementById('answer-controls-pre').classList.add('hidden');
+      const post = document.getElementById('answer-controls-post');
+      post.classList.remove('hidden');
+
+      const banner = document.getElementById('result-banner');
+      const icon = document.getElementById('result-icon');
+      const title = document.getElementById('result-title');
+      const correctAns = document.getElementById('result-correct-ans');
+      const rateBadge = document.getElementById('result-rate-badge');
+
+      if (isTF) {
+        if (isCorrect) {
+          banner.className = 'p-3 rounded-xl flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-900';
+          icon.textContent = '⭕';
+          title.textContent = '正解！';
+        } else {
+          banner.className = 'p-3 rounded-xl flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-900';
+          icon.textContent = '❌';
+          title.textContent = '不正解…要復習';
+        }
+        correctAns.textContent = `正答：${q.a === '○' ? '○（正しい）' : '×（誤り）'}`;
+        document.getElementById('term-self-judge').classList.add('hidden');
+        document.getElementById('next-q-btn').classList.remove('hidden');
+      } else {
+        banner.className = 'p-3 rounded-xl flex items-center justify-between bg-teal-50 border border-teal-200 text-teal-900';
+        icon.textContent = '💡';
+        title.textContent = '解答';
+        correctAns.textContent = q.a;
+        document.getElementById('term-self-judge').classList.remove('hidden');
+        document.getElementById('next-q-btn').classList.add('hidden');
+      }
+
+      const s = stats[q.id];
+      if (s && s.attempts > 0) {
+        const rate = Math.round((s.correct / s.attempts) * 100);
+        rateBadge.textContent = `正答率 ${rate}%`;
+      } else {
+        rateBadge.textContent = '';
+      }
+
+      document.getElementById('q-exp').textContent = q.exp || '解説なし';
+      if (q.point) {
+        document.getElementById('q-point-wrap').classList.remove('hidden');
+        document.getElementById('q-point').textContent = q.point;
+      } else {
+        document.getElementById('q-point-wrap').classList.add('hidden');
+      }
+    }
+
+    function nextQuestion() {
+      sessionIndex += 1;
+      if (sessionIndex >= sessionList.length) {
+        alert(`このセット（全${sessionList.length}問）が終了しました！\n結果：${sessionCorrect}問正解 / ${sessionWrong}問不正解\n最初から再スタートします。`);
+        sessionIndex = 0;
+      }
+      renderCurrentQuestion();
+    }
+
+    // ==========================================
+    // 5. ANALYTICS
+    // ==========================================
+    function renderAnalytics() {
+      document.getElementById('stat-total').textContent = questions.length;
+      let attemptedQ = 0;
+      let totalAttempts = 0;
+      let totalCorrect = 0;
+      let weakCount = 0;
+
+      questions.forEach(q => {
+        const s = stats[q.id];
+        if (s && s.attempts > 0) {
+          attemptedQ += 1;
+          totalAttempts += s.attempts;
+          totalCorrect += s.correct;
+          if (isWeakQuestion(q)) weakCount += 1;
+        }
+      });
+
+      document.getElementById('stat-attempted').textContent = attemptedQ;
+      document.getElementById('stat-accuracy').textContent = totalAttempts > 0
+        ? `${Math.round((totalCorrect / totalAttempts) * 100)}%`
+        : '--%';
+      document.getElementById('stat-weak-count').textContent = weakCount;
+
+      // Unit breakdown
+      const unitMap = {};
+      questions.forEach(q => {
+        const u = q.unit || '未分類';
+        if (!unitMap[u]) unitMap[u] = { total: 0, attempts: 0, correct: 0 };
+        unitMap[u].total += 1;
+        const s = stats[q.id];
+        if (s && s.attempts > 0) {
+          unitMap[u].attempts += s.attempts;
+          unitMap[u].correct += s.correct;
+        }
+      });
+
+      const unitListEl = document.getElementById('unit-stats-list');
+      unitListEl.innerHTML = '';
+
+      Object.entries(unitMap)
+        .sort((a, b) => {
+          const rA = a[1].attempts > 0 ? a[1].correct / a[1].attempts : 2;
+          const rB = b[1].attempts > 0 ? b[1].correct / b[1].attempts : 2;
+          return rA - rB;
+        })
+        .forEach(([unitName, data]) => {
+          const hasData = data.attempts > 0;
+          const rate = hasData ? Math.round((data.correct / data.attempts) * 100) : 0;
+          let barColor = 'bg-slate-300';
+          let badgeText = '未演習';
+          let badgeClass = 'text-slate-400';
+
+          if (hasData) {
+            if (rate < 60) {
+              barColor = 'bg-rose-500';
+              badgeText = `${rate}%（苦手）`;
+              badgeClass = 'text-rose-600 font-bold';
+            } else if (rate < 80) {
+              barColor = 'bg-amber-500';
+              badgeText = `${rate}%`;
+              badgeClass = 'text-amber-700 font-bold';
+            } else {
+              barColor = 'bg-teal-600';
+              badgeText = `${rate}%`;
+              badgeClass = 'text-teal-700 font-bold';
+            }
+          }
+
+          const div = document.createElement('div');
+          div.className = 'p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/60 cursor-pointer transition';
+          div.onclick = () => {
+            document.getElementById('filter-unit').value = unitName;
+            document.getElementById('filter-mode').value = 'ALL';
+            resetSession();
+            switchTab('quiz');
+          };
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-bold text-slate-700 truncate pr-2">${escapeHtml(unitName)} <span class="text-[11px] font-normal text-slate-400">(${data.total}問)</span></span>
+              <span class="text-xs shrink-0 ${badgeClass}">${badgeText}</span>
+            </div>
+            <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+              <div class="${barColor} h-full" style="width: ${hasData ? rate : 0}%"></div>
+            </div>
+          `;
+          unitListEl.appendChild(div);
+        });
+
+      // Worst 10
+      const worstListEl = document.getElementById('worst-questions-list');
+      const wrongQs = questions
+        .map(q => {
+          const s = stats[q.id];
+          if (!s || s.attempts === 0) return null;
+          const wrongCnt = s.attempts - s.correct;
+          if (wrongCnt <= 0) return null;
+          return { q, rate: Math.round((s.correct / s.attempts) * 100), wrongCnt, attempts: s.attempts };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.rate - b.rate || b.wrongCnt - a.wrongCnt)
+        .slice(0, 10);
+
+      if (wrongQs.length === 0) {
+        worstListEl.innerHTML = '<p class="text-xs text-slate-400 py-3 text-center">まだ間違えた問題はありません。</p>';
+      } else {
+        worstListEl.innerHTML = '';
+        wrongQs.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 rounded-xl bg-rose-50/50 border border-rose-100 text-xs space-y-1';
+          row.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-rose-700">No.${item.q.id}・${escapeHtml(item.q.unit)}</span>
+              <span class="font-bold text-rose-600">正答率 ${item.rate}% (${item.wrongCnt}回ミス)</span>
+            </div>
+            <p class="text-slate-700 line-clamp-2">${escapeHtml(item.q.q)}</p>
+          `;
+          worstListEl.appendChild(row);
+        });
+      }
+    }
+
+    function startWeakMode() {
+      document.getElementById('filter-unit').value = 'ALL';
+      document.getElementById('filter-mode').value = 'WEAK';
+      resetSession();
+      switchTab('quiz');
+    }
+
+    function resetAllStats() {
+      if (!confirm('これまでの正答率・苦手分析データをすべてリセットしますか？（問題データは消えません）')) return;
+      stats = {};
+      saveStats();
+      renderAnalytics();
+      renderCurrentQuestion();
+    }
+
+    // ==========================================
+    // 6. SPREADSHEET PARSER & AI FACT-CHECKER
+    // ==========================================
+    function handleFileSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const parsed = extractQuestionsFromWorkbook(workbook);
+          showImportPreview(parsed, file.name);
+        } catch (err) {
+          alert('ファイルの読み込みに失敗しました: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      event.target.value = '';
+    }
+
+    function extractQuestionsFromWorkbook(workbook) {
+      // Check if it has separate '演習' and '解答・解説' sheets like the Meiji template
+      const sheetNames = workbook.SheetNames;
+      if (sheetNames.includes('演習') && sheetNames.includes('解答・解説')) {
+        const exRows = XLSX.utils.sheet_to_json(workbook.Sheets['演習'], { defval: '' });
+        const ansRows = XLSX.utils.sheet_to_json(workbook.Sheets['解答・解説'], { defval: '' });
+        const ansMap = {};
+        ansRows.forEach(r => {
+          const no = r['No.'] || r['No'] || r['番号'];
+          if (no !== undefined && no !== '') ansMap[String(no).trim()] = r;
+        });
+        const merged = [];
+        exRows.forEach(r => {
+          const qText = String(r['問題文'] || r['問題'] || '').trim();
+          if (!qText || qText === '問題文') return;
+          const no = String(r['No.'] || r['No'] || r['番号'] || '').trim();
+          const aRow = ansMap[no] || {};
+          const rawAns = String(aRow['正しい／誤り'] || aRow['正答'] || aRow['解答'] || r['解答'] || '').trim();
+          merged.push({
+            unit: String(r['分野'] || r['単元'] || '').trim(),
+            theme: String(r['テーマ'] || '').trim(),
+            priority: String(r['優先度'] || 'A').trim(),
+            q: qText,
+            a: normalizeAnswer(rawAns),
+            exp: String(aRow['解説・訂正'] || aRow['解説'] || '').trim(),
+            point: String(aRow['覚えるポイント'] || aRow['ポイント'] || '').trim()
+          });
+        });
+        if (merged.length > 0) return merged;
+      }
+
+      // Generic single-sheet extraction (pick first non-empty sheet)
+      for (const name of sheetNames) {
+        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '' });
+        const extracted = parseMatrixRows(rows);
+        if (extracted.length > 0) return extracted;
+      }
+      return [];
+    }
+
+    function handlePasteInput() {
+      const text = document.getElementById('paste-import-area').value.trim();
+      if (!text) {
+        clearImportPreview();
+        return;
+      }
+      const lines = text.split(/\r?\n/).map(line => line.split(/\t|,/));
+      const extracted = parseMatrixRows(lines);
+      showImportPreview(extracted, '貼り付けテキスト');
+    }
+
+    function parseMatrixRows(matrix) {
+      if (!matrix || matrix.length === 0) return [];
+      // Detect header row if present
+      let startRow = 0;
+      let colMap = { unit: -1, theme: -1, priority: -1, q: -1, a: -1, exp: -1, point: -1 };
+
+      for (let i = 0; i < Math.min(5, matrix.length); i++) {
+        const rowStr = matrix[i].map(c => String(c).trim());
+        const qIdx = rowStr.findIndex(c => /^(問題文|問題|質問|Question)$/i.test(c));
+        const aIdx = rowStr.findIndex(c => /^(解答|正答|答え|正しい／誤り|正誤|Answer)$/i.test(c));
+        if (qIdx !== -1 || aIdx !== -1) {
+          startRow = i + 1;
+          colMap.q = qIdx;
+          colMap.a = aIdx;
+          colMap.unit = rowStr.findIndex(c => /^(分野|単元|範囲|科目|Unit)$/i.test(c));
+          colMap.theme = rowStr.findIndex(c => /^(テーマ|小単元|Theme)$/i.test(c));
+          colMap.priority = rowStr.findIndex(c => /^(優先度|重要度|ランク)$/i.test(c));
+          colMap.exp = rowStr.findIndex(c => /^(解説|解説・訂正|説明|Explanation)$/i.test(c));
+          colMap.point = rowStr.findIndex(c => /^(覚えるポイント|ポイント|要点)$/i.test(c));
+          break;
+        }
+      }
+
+      const results = [];
+      for (let i = startRow; i < matrix.length; i++) {
+        const cells = matrix[i].map(c => String(c).trim());
+        if (cells.every(c => c === '')) continue;
+
+        if (colMap.q !== -1) {
+          const qText = cells[colMap.q] || '';
+          if (!qText) continue;
+          results.push({
+            unit: colMap.unit !== -1 ? cells[colMap.unit] : '',
+            theme: colMap.theme !== -1 ? cells[colMap.theme] : '',
+            priority: colMap.priority !== -1 ? (cells[colMap.priority] || 'A') : 'A',
+            q: qText,
+            a: colMap.a !== -1 ? normalizeAnswer(cells[colMap.a]) : '○',
+            exp: colMap.exp !== -1 ? cells[colMap.exp] : '',
+            point: colMap.point !== -1 ? cells[colMap.point] : ''
+          });
+        } else {
+          // Heuristic column detection when no header is found
+          const nonEmpty = cells.filter(c => c !== '');
+          if (nonEmpty.length === 0) continue;
+          // Skip pure row numbers in col 0
+          let offset = /^\d+$/.test(cells[0]) && cells.length >= 3 ? 1 : 0;
+          const c0 = cells[offset] || '';
+          const c1 = cells[offset + 1] || '';
+          const c2 = cells[offset + 2] || '';
+          const c3 = cells[offset + 3] || '';
+
+          // Check if c0 looks like a unit name and c1 is long question text
+          if (c0.length <= 16 && c1.length >= 12 && c2 !== '') {
+            results.push({ unit: c0, theme: '', priority: 'A', q: c1, a: normalizeAnswer(c2), exp: c3, point: '' });
+          } else if (c0.length >= 6) {
+            results.push({ unit: '', theme: '', priority: 'A', q: c0, a: normalizeAnswer(c1 || '○'), exp: c2, point: c3 });
+          }
+        }
+      }
+      return results;
+    }
+
+    function normalizeAnswer(raw) {
+      const s = String(raw || '').trim();
+      if (/^(○|〇|o|O|true|TRUE|正|正しい|はい|1)$/.test(s)) return '○';
+      if (/^(×|✕|x|X|false|FALSE|誤|誤り|いいえ|0)$/.test(s)) return '×';
+      return s || '○';
+    }
+
+    function showImportPreview(rows, sourceName) {
+      pendingImportRows = rows;
+      const box = document.getElementById('import-preview-box');
+      if (rows.length === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      document.getElementById('import-detected-count').textContent = `「${sourceName}」から ${rows.length}問を検出しました`;
+      const sampleEl = document.getElementById('import-sample-list');
+      sampleEl.innerHTML = rows.slice(0, 4).map((r, idx) =>
+        `<div class="truncate"><strong>${idx + 1}.</strong> [${escapeHtml(r.unit || '範囲未設定')}] ${escapeHtml(r.q)} → <strong>${escapeHtml(r.a)}</strong></div>`
+      ).join('') + (rows.length > 4 ? `<div class="text-slate-400">…ほか ${rows.length - 4}問</div>` : '');
+    }
+
+    function clearImportPreview() {
+      pendingImportRows = [];
+      document.getElementById('import-preview-box').classList.add('hidden');
+      document.getElementById('paste-import-area').value = '';
+    }
+
+    function runDirectImport() {
+      if (pendingImportRows.length === 0) return;
+      let maxId = questions.reduce((m, q) => Math.max(m, Number(q.id) || 0), 0);
+      pendingImportRows.forEach(r => {
+        maxId += 1;
+        questions.push({
+          id: maxId,
+          priority: r.priority || 'A',
+          unit: r.unit || '追加問題',
+          theme: r.theme || '一般',
+          q: r.q,
+          a: r.a,
+          exp: r.exp || '',
+          point: r.point || ''
+        });
+      });
+      saveQuestions();
+      refreshUnitDropdowns();
+      renderManageList();
+      renderAnalytics();
+      alert(`${pendingImportRows.length}問を追加しました！`);
+      clearImportPreview();
+    }
+
+    // Two-Stage AI Classification + Fact Verification Pipeline
+    async function runAiVerifyAndImport() {
+      if (pendingImportRows.length === 0) return;
+
+      const apiKey = localStorage.getItem(STORAGE_KEY_API) || '';
+      const progressBox = document.getElementById('ai-verify-progress-box');
+      const reportBox = document.getElementById('ai-verify-report-box');
+      const btn = document.getElementById('btn-ai-verify-import');
+
+      progressBox.classList.remove('hidden');
+      reportBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+
+      const existingUnits = [...new Set(questions.map(q => q.unit))];
+      const batchSize = 8; // Small batches for thorough fact-checking
+      const accepted = [];
+      const rejected = [];
+
+      try {
+        for (let i = 0; i < pendingImportRows.length; i += batchSize) {
+          const batch = pendingImportRows.slice(i, i + batchSize);
+          const pct = Math.round((i / pendingImportRows.length) * 100);
+          document.getElementById('ai-progress-status').textContent = `精査中 (${i + 1}〜${Math.min(i + batchSize, pendingImportRows.length)} / ${pendingImportRows.length}問)...`;
+          document.getElementById('ai-progress-pct').textContent = `${pct}%`;
+          document.getElementById('ai-progress-bar').style.width = `${pct}%`;
+
+          const prompt = `あなたは大学受験（特に明治大学農学部レベル）の高校生物の専門家兼校閲者です。
+以下の問題リストについて、1問ずつ厳密に【①範囲分類・解説補完】と【②事実精査】を行ってください。
+
+【既存の分野リスト（可能な限りこれに合わせる）】
+${existingUnits.join(' / ')}
+
+【精査ルール】
+1. 問題文と提示された「正答（○または×、または用語）」が科学的事実・高校生物の教科書知識と一致しているか厳密に検証してください。
+2. もし「正しい記述なのに正答が×になっている」「誤った記述なのに正答が○になっている」「生物学的に明らかな誤り・矛盾がある」「問題文が途中で切れていて意味不明」な場合は、必ず valid: false とし、reject_reason に具体的な理由を書いて除外してください。
+3. 正しい問題（valid: true）については、適切な「unit（分野）」「theme（テーマ）」「priority（SまたはA）」「exp（分かりやすい解説・訂正）」「point（暗記ポイント）」を整えて返してください。
+
+【入力データ】
+${JSON.stringify(batch)}
+
+【出力形式（JSON配列のみ出力、マークダウン記号不要）】
+[
+  {
+    "valid": true,
+    "unit": "分野名",
+    "theme": "テーマ",
+    "priority": "S",
+    "q": "問題文",
+    "a": "○",
+    "exp": "解説文",
+    "point": "覚えるポイント",
+    "reject_reason": ""
+  }
+]`;
+
+          if (!apiKey) {
+            throw new Error('APIキーが未設定です。右上の「AI設定」からキーを保存してください。');
+          }
+
+          const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+            })
+          });
+
+          if (!res.ok) {
+            let errDetail = '';
+            try {
+              const errJson = await res.json();
+              errDetail = errJson?.error?.message || JSON.stringify(errJson);
+            } catch (_) {
+              errDetail = await res.text().catch(() => '');
+            }
+            throw new Error(`API通信エラー (${res.status}): ${errDetail || 'キーや利用制限を確認してください'}`);
+          }
+
+          const data = await res.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+          const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+          const verifiedList = JSON.parse(cleaned);
+
+          verifiedList.forEach(item => {
+            if (item && item.valid === true && item.q) {
+              accepted.push(item);
+            } else if (item) {
+              rejected.push(item);
+            }
+          });
+        }
+
+        document.getElementById('ai-progress-pct').textContent = '100%';
+        document.getElementById('ai-progress-bar').style.width = '100%';
+
+        // Append accepted questions
+        let maxId = questions.reduce((m, q) => Math.max(m, Number(q.id) || 0), 0);
+        accepted.forEach(item => {
+          maxId += 1;
+          questions.push({
+            id: maxId,
+            priority: item.priority || 'A',
+            unit: item.unit || '追加問題',
+            theme: item.theme || '一般',
+            q: item.q,
+            a: item.a || '○',
+            exp: item.exp || '',
+            point: item.point || ''
+          });
+        });
+
+        saveQuestions();
+        refreshUnitDropdowns();
+        renderManageList();
+        renderAnalytics();
+        clearImportPreview();
+
+        // Show detailed report
+        reportBox.classList.remove('hidden');
+        document.getElementById('ai-report-summary').textContent =
+          `精査完了：合格・追加 ${accepted.length}問 ／ 誤り・不備で自動削除 ${rejected.length}問`;
+
+        const detailsEl = document.getElementById('ai-report-details');
+        if (rejected.length === 0) {
+          detailsEl.innerHTML = '<div class="text-emerald-300">すべての問題が事実精査を通過し、範囲別に登録されました。</div>';
+        } else {
+          detailsEl.innerHTML = '<div class="text-amber-300 font-bold mb-1">【自動除外された問題と理由】</div>' +
+            rejected.map((r, idx) =>
+              `<div class="border-b border-slate-700 pb-1">・${escapeHtml(r.q || '(問題文不備)')}<br><span class="text-rose-300">理由：${escapeHtml(r.reject_reason || '事実関係または正答の矛盾')}</span></div>`
+            ).join('');
+        }
+      } catch (err) {
+        alert('AI精査中にエラーが発生しました：\n' + err.message + '\n\n※下の「AI精査なしでそのまま追加する」ボタンから即時登録することもできます。');
+      } finally {
+        progressBox.classList.add('hidden');
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    // ==========================================
+    // 7. QUESTION LIST & DELETE (WITH UNDO)
+    // ==========================================
+    function renderManageList() {
+      const keyword = document.getElementById('manage-search').value.trim().toLowerCase();
+      const unitFilter = document.getElementById('manage-unit-filter').value;
+      const listEl = document.getElementById('manage-question-list');
+
+      const filtered = questions.filter(q => {
+        const matchUnit = unitFilter === 'ALL' || (q.unit || '未分類') === unitFilter;
+        const matchKw = !keyword ||
+          String(q.q).toLowerCase().includes(keyword) ||
+          String(q.exp || '').toLowerCase().includes(keyword) ||
+          String(q.theme || '').toLowerCase().includes(keyword) ||
+          String(q.id) === keyword;
+        return matchUnit && matchKw;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">一致する問題が見つかりません。</p>';
+        return;
+      }
+
+      listEl.innerHTML = '';
+      filtered.forEach(q => {
+        const item = document.createElement('div');
+        item.className = 'p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-2.5';
+        item.innerHTML = `
+          <div class="space-y-1 min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">No.${q.id}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-100 text-teal-800">${escapeHtml(q.unit || '未分類')}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${q.a === '○' ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700'}">答: ${escapeHtml(q.a)}</span>
+            </div>
+            <p class="text-xs text-slate-800 font-medium leading-snug">${escapeHtml(q.q)}</p>
+          </div>
+          <button onclick="deleteQuestion(${q.id})" class="shrink-0 p-2 rounded-lg bg-white hover:bg-rose-50 active:bg-rose-100 border border-slate-200 text-rose-600 text-xs font-bold transition" title="この問題を削除">
+            🗑️
+          </button>
+        `;
+        listEl.appendChild(item);
+      });
+    }
+
+    function deleteQuestion(qId) {
+      const idx = questions.findIndex(q => q.id === qId);
+      if (idx === -1) return;
+      lastDeletedBackup = { index: idx, item: questions[idx] };
+      questions.splice(idx, 1);
+      saveQuestions();
+      refreshUnitDropdowns();
+      renderManageList();
+      renderAnalytics();
+      resetSession();
+
+      // Show Undo Toast
+      const toast = document.getElementById('undo-toast');
+      document.getElementById('undo-toast-msg').textContent = `No.${qId} を削除しました`;
+      toast.classList.remove('hidden');
+      if (undoTimer) clearTimeout(undoTimer);
+      undoTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 5000);
+    }
+
+    function undoDelete() {
+      if (!lastDeletedBackup) return;
+      questions.splice(lastDeletedBackup.index, 0, lastDeletedBackup.item);
+      lastDeletedBackup = null;
+      saveQuestions();
+      refreshUnitDropdowns();
+      renderManageList();
+      renderAnalytics();
+      resetSession();
+      document.getElementById('undo-toast').classList.add('hidden');
+    }
+
+    function restoreInitialQuestions() {
+      if (!confirm('問題リストを初期状態の236問に戻しますか？（追加した問題や削除操作は元に戻ります）')) return;
+      questions = [...INITIAL_QUESTIONS];
+      saveQuestions();
+      refreshUnitDropdowns();
+      renderManageList();
+      renderAnalytics();
+      resetSession();
+      alert('初期236問に復元しました。');
+    }
+
+    function exportQuestionsCSV() {
+      const header = ['No.', '優先度', '分野', 'テーマ', '問題文', '正答', '解説・訂正', '覚えるポイント'];
+      const rows = questions.map(q => [q.id, q.priority, q.unit, q.theme, q.q, q.a, q.exp, q.point]);
+      const csvContent = '\uFEFF' + [header, ...rows]
+        .map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','))
+        .join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'meiji_biology_questions.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ==========================================
+    // 8. NAVIGATION & MODALS
+    // ==========================================
+    function switchTab(tabName) {
+      ['quiz', 'analytics', 'manage'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const nav = document.getElementById(`nav-${t}`);
+        nav.classList.remove('text-teal-700', 'font-bold');
+        nav.classList.add('text-slate-400', 'font-medium');
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const activeNav = document.getElementById(`nav-${tabName}`);
+      activeNav.classList.remove('text-slate-400', 'font-medium');
+      activeNav.classList.add('text-teal-700', 'font-bold');
+
+      if (tabName === 'analytics') renderAnalytics();
+      if (tabName === 'manage') renderManageList();
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function saveApiKey() {
+      const val = document.getElementById('gemini-api-key-input').value.trim();
+      localStorage.setItem(STORAGE_KEY_API, val);
+      closeModal('apikey-modal');
+      alert('APIキーを保存しました。');
+    }
+
+    function clearApiKey() {
+      localStorage.removeItem(STORAGE_KEY_API);
+      document.getElementById('gemini-api-key-input').value = '';
+      alert('APIキーを削除しました。');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
