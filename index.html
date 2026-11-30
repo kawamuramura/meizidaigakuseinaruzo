@@ -1077,7 +1077,7 @@ ${JSON.stringify(batch)}
             throw new Error('APIキーが未設定です。右上の「AI設定」からキーを保存してください。');
           }
 
-          const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+          const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
           const res = await fetch(endpoint, {
             method: 'POST',
             headers: {
