@@ -1073,10 +1073,17 @@ ${JSON.stringify(batch)}
   }
 ]`;
 
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+          if (!apiKey) {
+            throw new Error('APIキーが未設定です。右上の「AI設定」からキーを保存してください。');
+          }
+
+          const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
           const res = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
@@ -1084,7 +1091,14 @@ ${JSON.stringify(batch)}
           });
 
           if (!res.ok) {
-            throw new Error(`API通信エラー (${res.status})。右上の「AI設定」からGemini APIキーが正しく設定されているか確認してください。`);
+            let errDetail = '';
+            try {
+              const errJson = await res.json();
+              errDetail = errJson?.error?.message || JSON.stringify(errJson);
+            } catch (_) {
+              errDetail = await res.text().catch(() => '');
+            }
+            throw new Error(`API通信エラー (${res.status}): ${errDetail || 'キーや利用制限を確認してください'}`);
           }
 
           const data = await res.json();
